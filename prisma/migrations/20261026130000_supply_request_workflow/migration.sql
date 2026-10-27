@@ -1,0 +1,3 @@
+-- The SupplyRequest model and its status/requestedAt index were created in
+-- the initial migration. This migration is intentionally a no-op so Prisma
+-- can keep the existing migration history intact.

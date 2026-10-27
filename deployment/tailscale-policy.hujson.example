@@ -1,0 +1,21 @@
+{
+  // Exemple à intégrer à la politique existante du tailnet, après remplacement
+  // des comptes et vérification des groupes. Ne pas écraser une politique existante.
+  "groups": {
+    "group:aulia-remote-management": [
+      "dg@example.com",
+      "manager@example.com",
+      "finance@example.com"
+    ]
+  },
+  "tagOwners": {
+    "tag:aulia-flow": ["autogroup:admin"]
+  },
+  "grants": [
+    {
+      "src": ["group:aulia-remote-management"],
+      "dst": ["tag:aulia-flow"],
+      "ip": ["tcp:443"]
+    }
+  ]
+}
