@@ -11,8 +11,9 @@ pnpm-lock.yaml
 # testing
 /coverage
 
-# next.js
+# next.js (dont les dossiers de build de vérification)
 /.next/
+/.next-*/
 /out/
 
 # production
@@ -23,6 +24,7 @@ pnpm-lock.yaml
 *.pem
 
 # debug
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -39,15 +41,10 @@ yarn-error.log*
 next-env.d.ts
 
 .idea/
-# clerk configuration (can include secrets)
-/.clerk/
-
-
-# cursor 
-.cursorrules
-/memory-bank
 
 # Sentry Config File
 .env.sentry-build-plugin
 # PostgreSQL backups can contain production and account data.
 /backups/
+# Fichier temporaire de synchronisation
+/.claude-sync.tgz

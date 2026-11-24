@@ -5,7 +5,6 @@ import { Breadcrumbs } from '../breadcrumbs';
 import SearchInput from '../search-input';
 import { ThemeSelector } from '../themes/theme-selector';
 import { ThemeModeToggle } from '../themes/theme-mode-toggle';
-import CtaGithub from './cta-github';
 import { NotificationCenter } from '@/features/notifications/components/notification-center';
 
 export default function Header() {
@@ -18,7 +17,6 @@ export default function Header() {
       </div>
 
       <div className='flex shrink-0 items-center gap-1 px-2 sm:gap-2 sm:px-4'>
-        <CtaGithub />
         <SearchInput />
         <ThemeModeToggle />
         <ThemeSelector />
