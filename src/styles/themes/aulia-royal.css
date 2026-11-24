@@ -41,13 +41,13 @@
   --radius: 0.75rem;
   --tracking-normal: 0em;
   --spacing: 0.25rem;
-  --shadow-color: hsl(222 70% 14%;
+  --shadow-color: hsl(222 70% 14%);
   --shadow-2xs: 0 1px 2px 0 hsl(222 70% 14% / 0.04);
   --shadow-xs: 0 1px 3px 0 hsl(222 70% 14% / 0.048);
   --shadow-sm: 0 1px 3px 0 hsl(222 70% 14% / 0.08), 0 1px 2px -1px hsl(222 70% 14% / 0.08);
   --shadow: 0 2px 8px -2px hsl(222 70% 14% / 0.08), 0 1px 3px -1px hsl(222 70% 14% / 0.08);
   --shadow-md: 0 6px 16px -6px hsl(222 70% 14% / 0.096), 0 2px 6px -2px hsl(222 70% 14% / 0.08);
-  --shadow-lg: 0 12px 28px -10px hsl(222 70% 14% / 0.11199999999999999), 0 4px 10px -4px hsl(222 70% 14% / 0.08);
+  --shadow-lg: 0 12px 28px -10px hsl(222 70% 14% / 0.111), 0 4px 10px -4px hsl(222 70% 14% / 0.08);
   --shadow-xl: 0 20px 44px -16px hsl(222 70% 14% / 0.128), 0 8px 16px -8px hsl(222 70% 14% / 0.08);
   --shadow-2xl: 0 32px 64px -24px hsl(222 70% 14% / 0.16);
 }
@@ -94,14 +94,14 @@
   --radius: 0.75rem;
   --tracking-normal: 0em;
   --spacing: 0.25rem;
-  --shadow-color: hsl(222 80% 3%;
+  --shadow-color: hsl(222 80% 3%);
   --shadow-2xs: 0 1px 2px 0 hsl(222 80% 3% / 0.2);
   --shadow-xs: 0 1px 3px 0 hsl(222 80% 3% / 0.24);
   --shadow-sm: 0 1px 3px 0 hsl(222 80% 3% / 0.4), 0 1px 2px -1px hsl(222 80% 3% / 0.4);
   --shadow: 0 2px 8px -2px hsl(222 80% 3% / 0.4), 0 1px 3px -1px hsl(222 80% 3% / 0.4);
   --shadow-md: 0 6px 16px -6px hsl(222 80% 3% / 0.48), 0 2px 6px -2px hsl(222 80% 3% / 0.4);
-  --shadow-lg: 0 12px 28px -10px hsl(222 80% 3% / 0.5599999999999999), 0 4px 10px -4px hsl(222 80% 3% / 0.4);
-  --shadow-xl: 0 20px 44px -16px hsl(222 80% 3% / 0.6400000000000001), 0 8px 16px -8px hsl(222 80% 3% / 0.4);
+  --shadow-lg: 0 12px 28px -10px hsl(222 80% 3% / 0.559), 0 4px 10px -4px hsl(222 80% 3% / 0.4);
+  --shadow-xl: 0 20px 44px -16px hsl(222 80% 3% / 0.640), 0 8px 16px -8px hsl(222 80% 3% / 0.4);
   --shadow-2xl: 0 32px 64px -24px hsl(222 80% 3% / 0.8);
 }
 
