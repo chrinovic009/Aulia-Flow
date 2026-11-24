@@ -1,5 +1,4 @@
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
@@ -12,7 +11,6 @@ import {
 } from '@/lib/organization/catalog';
 import { homeForRole, isPathEnabled, resolvePathAccess, type WorkspaceRole } from '@/config/workspaces';
 
-const scrypt = promisify(scryptCallback);
 export const SESSION_COOKIE = 'aulia_session';
 const SESSION_DAYS = 7;
 export const APP_ROLES = ['AULIA', 'DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'] as const;
@@ -22,19 +20,7 @@ export function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString('hex');
-  const derived = (await scrypt(password, salt, 64)) as Buffer;
-  return `scrypt$${salt}$${derived.toString('hex')}`;
-}
-
-export async function verifyPassword(password: string, encoded: string): Promise<boolean> {
-  const [algorithm, salt, hash] = encoded.split('$');
-  if (algorithm !== 'scrypt' || !salt || !hash) return false;
-  const expected = Buffer.from(hash, 'hex');
-  const actual = (await scrypt(password, salt, expected.length)) as Buffer;
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
-}
+export { hashPassword, verifyPassword } from '@/lib/auth/password';
 
 export async function createSessionResponse(userId: string, body: Record<string, unknown>, status = 200) {
   return createSession(userId, body, status, false);

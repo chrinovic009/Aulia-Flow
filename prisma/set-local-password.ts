@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { hashPassword } from '../src/lib/auth/app-access';
+import { hashPassword } from '../src/lib/auth/password';
 
 async function main() {
   const email = process.argv[2]?.trim().toLowerCase();
