@@ -42,6 +42,9 @@ next-env.d.ts
 
 .idea/
 
+# Next.js verification and build caches
+.next-aulia-verify/
+
 # Sentry Config File
 .env.sentry-build-plugin
 # PostgreSQL backups can contain production and account data.
