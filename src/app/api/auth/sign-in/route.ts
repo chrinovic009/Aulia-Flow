@@ -1,22 +1,18 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { db } from '@/lib/db';
+import { rootDb as db } from '@/lib/db';
 import {
   createPasswordChangeSessionResponse,
   createSessionResponse,
   verifyPassword
 } from '@/lib/auth/app-access';
+import { pinHash } from '@/lib/auth/pin';
 
 const schema = z.object({
   username: z.string().trim().toLowerCase().min(1).max(80),
   password: z.string().min(1).max(200)
 });
-function pinHash(username: string, pin: string) {
-  const secret = process.env.APP_INVITATION_PIN_SECRET;
-  if (!secret) throw new Error('APP_INVITATION_PIN_SECRET doit être configurée.');
-  return createHmac('sha256', secret).update(`${username}:${pin}`).digest('hex');
-}
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
@@ -26,8 +22,8 @@ export async function POST(request: Request) {
     );
   try {
     const { username, password } = parsed.data;
-    const user = await db.appUser.findUnique({ where: { username } });
-    if (!user?.active)
+    const user = await db.appUser.findUnique({ where: { username }, include: { organization: { select: { active: true } } } });
+    if (!user?.active || (!user.organization.active && !user.isPlatformAdmin))
       return NextResponse.json(
         { error: 'Identifiant ou mot de passe/PIN incorrect.' },
         { status: 401 }

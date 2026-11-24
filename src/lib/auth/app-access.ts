@@ -3,18 +3,20 @@ import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
-import { db, withDatabaseReadRetry } from '@/lib/db';
+import { rootDb, withDatabaseReadRetry } from '@/lib/db';
+import { tenantDb, type TenantDb } from '@/lib/tenant-db';
+import {
+  buildOrganizationProfile,
+  type ModuleKey,
+  type OrganizationProfile
+} from '@/lib/organization/catalog';
+import { homeForRole, isPathEnabled, resolvePathAccess, type WorkspaceRole } from '@/config/workspaces';
 
 const scrypt = promisify(scryptCallback);
 export const SESSION_COOKIE = 'aulia_session';
 const SESSION_DAYS = 7;
 export const APP_ROLES = ['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'] as const;
 export type AppRole = (typeof APP_ROLES)[number];
-export const ROLE_HOME: Record<AppRole, string> = {
-  DG: '/dashboard/overview', MANAGER: '/dashboard/manager/operations', FINANCE: '/dashboard/finance-team/cash',
-  LOGISTICS: '/dashboard/logistics-team/finished-goods', PRODUCTION: '/dashboard/atelier/lots',
-  MARKETING: '/dashboard/marketing-team/orders', DEPOT: '/dashboard/depot-team/stock'
-};
 
 export function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -45,7 +47,7 @@ export async function createPasswordChangeSessionResponse(userId: string, body: 
 async function createSession(userId: string, body: Record<string, unknown>, status: number, passwordChangeOnly: boolean) {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await db.authSession.create({ data: { tokenHash: tokenHash(token), userId, expiresAt, passwordChangeOnly } });
+  await rootDb.authSession.create({ data: { tokenHash: tokenHash(token), userId, expiresAt, passwordChangeOnly } });
   const response = NextResponse.json(body, { status });
   response.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', expires: expiresAt
@@ -53,67 +55,114 @@ async function createSession(userId: string, body: Record<string, unknown>, stat
   return response;
 }
 
-export async function getCurrentAppUser() {
+async function readSession() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const session = await withDatabaseReadRetry(() => db.authSession.findUnique({
-    where: { tokenHash: tokenHash(token) }, include: { user: true }
+  const session = await withDatabaseReadRetry(() => rootDb.authSession.findUnique({
+    where: { tokenHash: tokenHash(token) }, include: { user: { include: { organization: true } } }
   }));
   if (!session || session.expiresAt <= new Date() || !session.user.active) return null;
-  return session.user;
+  // Une entreprise suspendue n'a plus accès ; les administrateurs AULIA gardent l'accès à la plateforme.
+  if (!session.user.organization.active && !session.user.isPlatformAdmin) return null;
+  return session;
+}
+
+/** Utilisateur connecté, son entreprise et le client de données de cette entreprise. */
+export type TenantContext = {
+  user: NonNullable<Awaited<ReturnType<typeof readSession>>>['user'] & { role: AppRole };
+  organization: OrganizationProfile;
+  db: TenantDb;
+};
+
+function toContext(session: NonNullable<Awaited<ReturnType<typeof readSession>>>): TenantContext {
+  const organization = buildOrganizationProfile(session.user.organization);
+  return {
+    user: session.user as TenantContext['user'],
+    organization,
+    db: tenantDb(session.user.organizationId, organization.currency)
+  };
+}
+
+export async function getCurrentAppUser() {
+  return (await readSession())?.user ?? null;
+}
+
+export async function getTenantContext(): Promise<TenantContext | null> {
+  const session = await readSession();
+  return session ? toContext(session) : null;
+}
+
+export async function requireTenant(): Promise<TenantContext> {
+  const session = await readSession();
+  if (!session) redirect('/auth/sign-in');
+  if (session.user.mustChangePassword) redirect('/auth/set-password');
+  return toContext(session);
 }
 
 export async function requireActiveAppUser() {
-  const user = await getCurrentAppUser();
-  if (!user) redirect('/auth/sign-in');
-  if (user.mustChangePassword) redirect('/auth/set-password');
-  return user;
+  return (await requireTenant()).user;
 }
 
-export async function requireAppRole(expectedRole: AppRole) {
-  const user = await requireActiveAppUser();
-  if (user.role !== expectedRole) notFound();
-  return user;
+export async function requireAppRole(expectedRole: AppRole, anyModule: readonly ModuleKey[] = []) {
+  const context = await requireTenant();
+  if (context.user.role !== expectedRole) notFound();
+  if (anyModule.length && !anyModule.some((key) => context.organization.modules.includes(key))) notFound();
+  return context;
 }
 
 export async function requireAnyAppRole(allowedRoles: readonly AppRole[]) {
-  const user = await requireActiveAppUser();
-  if (!allowedRoles.includes(user.role)) notFound();
-  return user;
+  const context = await requireTenant();
+  if (!allowedRoles.includes(context.user.role)) notFound();
+  return context;
 }
 
-export async function authorizeApi(allowedRoles: readonly AppRole[]) {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return { response: NextResponse.json({ error: 'Authentification requise.' }, { status: 401 }) };
-  const session = await withDatabaseReadRetry(() => db.authSession.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: true } }));
-  if (!session || session.expiresAt <= new Date() || !session.user.active) {
-    return { response: NextResponse.json({ error: 'Authentification requise.' }, { status: 401 }) };
-  }
+export async function requirePlatformAdmin() {
+  const context = await requireTenant();
+  if (!context.user.isPlatformAdmin) notFound();
+  return context;
+}
+
+type ApiOptions = {
+  /** La requête n'est acceptée que si l'entreprise a au moins un de ces modules. */
+  anyModule?: readonly ModuleKey[];
+};
+
+export async function authorizeApi(allowedRoles: readonly AppRole[], options: ApiOptions = {}):
+  Promise<{ response: NextResponse } | TenantContext> {
+  const session = await readSession();
+  if (!session) return { response: NextResponse.json({ error: 'Authentification requise.' }, { status: 401 }) };
   if (session.passwordChangeOnly || session.user.mustChangePassword) {
     return { response: NextResponse.json({ error: 'Définissez votre mot de passe avant de continuer.' }, { status: 403 }) };
   }
   if (!allowedRoles.includes(session.user.role as AppRole)) {
     return { response: NextResponse.json({ error: 'Accès refusé pour ce rôle.' }, { status: 403 }) };
   }
-  return { user: session.user };
+  const context = toContext(session);
+  if (options.anyModule?.length && !options.anyModule.some((key) => context.organization.modules.includes(key))) {
+    return { response: NextResponse.json({ error: 'Ce module n’est pas activé pour votre entreprise.' }, { status: 403 }) };
+  }
+  return context;
 }
 
-function roleForPath(pathname: string): AppRole | 'SHARED' | null {
-  if (['/dashboard', '/dashboard/chat', '/dashboard/profile', '/dashboard/notifications'].includes(pathname)) return 'SHARED';
-  if (['/dashboard/overview', '/dashboard/production', '/dashboard/logistics', '/dashboard/finance', '/dashboard/commercial', '/dashboard/admin'].some((path) => pathname === path || pathname.startsWith(`${path}/`))) return 'DG';
-  const scoped = [
-    ['/dashboard/manager', 'MANAGER'], ['/dashboard/finance-team', 'FINANCE'], ['/dashboard/logistics-team', 'LOGISTICS'],
-    ['/dashboard/atelier', 'PRODUCTION'], ['/dashboard/marketing-team', 'MARKETING'], ['/dashboard/depot-team', 'DEPOT']
-  ] as const;
-  return scoped.find(([base]) => pathname === base || pathname.startsWith(`${base}/`))?.[1] ?? null;
+export async function authorizePlatformApi(): Promise<{ response: NextResponse } | TenantContext> {
+  const session = await readSession();
+  if (!session) return { response: NextResponse.json({ error: 'Authentification requise.' }, { status: 401 }) };
+  if (session.passwordChangeOnly || session.user.mustChangePassword || !session.user.isPlatformAdmin) {
+    return { response: NextResponse.json({ error: 'Réservé aux administrateurs de la plateforme AULIA.' }, { status: 403 }) };
+  }
+  return toContext(session);
 }
 
 export async function requirePathAccess(pathname: string) {
-  const role = roleForPath(pathname);
-  if (!role) notFound();
-  const user = await requireActiveAppUser();
-  if (role !== 'SHARED' && user.role !== role) notFound();
-  return user;
+  const access = resolvePathAccess(pathname);
+  if (!access) notFound();
+  const context = await requireTenant();
+  if (access.kind === 'platform' && !context.user.isPlatformAdmin) notFound();
+  if (access.kind === 'role' && context.user.role !== access.role) notFound();
+  if (!isPathEnabled(access, context.organization)) notFound();
+  return context;
 }
 
-export function getHomeForRole(role: AppRole): string { return ROLE_HOME[role]; }
+export function getHomeForRole(role: AppRole, organization: OrganizationProfile): string {
+  return homeForRole(role as WorkspaceRole, organization);
+}

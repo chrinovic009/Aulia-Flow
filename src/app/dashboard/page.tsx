@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
-import { getHomeForRole, requireActiveAppUser } from '@/lib/auth/app-access';
+import { getHomeForRole, requireTenant } from '@/lib/auth/app-access';
 
 export default async function Dashboard() {
-  const user = await requireActiveAppUser();
-  redirect(getHomeForRole(user.role));
+  const context = await requireTenant();
+  redirect(getHomeForRole(context.user.role, context.organization));
 }

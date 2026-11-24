@@ -1,8 +1,9 @@
-import { createHmac, randomInt } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { db } from '@/lib/db';
-import { authorizeApi, hashPassword } from '@/lib/auth/app-access';
+import { authorizeApi } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
+import { newTemporaryPin, pinHash } from '@/lib/auth/pin';
+import { ROLE_MODULE } from '@/lib/organization/catalog';
 
 const bodySchema = z.object({
   username: z
@@ -16,16 +17,11 @@ const bodySchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   role: z.enum(['MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'])
 });
-function pinHash(username: string, pin: string) {
-  const secret = process.env.APP_INVITATION_PIN_SECRET;
-  if (!secret || secret.length < 32)
-    throw new Error('APP_INVITATION_PIN_SECRET doit contenir au moins 32 caractères.');
-  return createHmac('sha256', secret).update(`${username}:${pin}`).digest('hex');
-}
 
 export async function GET() {
   const access = await authorizeApi(['DG', 'MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const users = await db.appUser.findMany({
     where:
       access.user.role === 'DG'
@@ -49,6 +45,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await authorizeApi(['DG', 'MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json(
@@ -69,14 +66,18 @@ export async function POST(request: Request) {
     (await db.appUser.findFirst({ where: { role: 'MANAGER' }, select: { id: true } }))
   )
     return NextResponse.json({ error: 'Un compte Manager existe déjà.' }, { status: 409 });
+  // Identifiants et e-mails sont uniques sur toute la plateforme : on vérifie hors cloisonnement.
   if (
-    await db.appUser.findFirst({ where: { OR: [{ username }, { email }] }, select: { id: true } })
+    await rootDb.appUser.findFirst({ where: { OR: [{ username }, { email }] }, select: { id: true } })
   )
     return NextResponse.json(
       { error: 'Cet identifiant ou cette adresse e-mail est déjà utilisé.' },
       { status: 409 }
     );
-  const temporaryPin = randomInt(0, 10_000).toString().padStart(4, '0');
+  const requiredModule = ROLE_MODULE[role];
+  if (requiredModule && !access.organization.modules.includes(requiredModule))
+    return NextResponse.json({ error: 'Ce rôle dépend d’un module qui n’est pas activé pour votre entreprise.' }, { status: 409 });
+  const temporaryPin = newTemporaryPin();
   try {
     const user = await db.$transaction(async (tx) => {
       const created = await tx.appUser.create({

@@ -2,13 +2,13 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 const decisionSchema = z.object({ decision: z.enum(['FULFILL', 'REJECT']) });
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const access = await authorizeApi(['DEPOT']);
   if ('response' in access) return access.response;
+  const { db } = access;
 
   const { id } = await context.params;
   const parsed = decisionSchema.safeParse(await request.json().catch(() => null));
@@ -36,22 +36,22 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       await tx.$queryRaw`SELECT "id" FROM "Material" WHERE "id" = ${supplyRequest.materialId} FOR UPDATE`;
       const ledger = await tx.stockMovement.findMany({
         where: { materialId: supplyRequest.materialId, kind: 'RAW_MATERIAL' },
-        select: { quantity: true, unitCostCdf: true }
+        select: { quantity: true, unitCostBase: true }
       });
       const available = ledger.reduce((sum, movement) => sum.plus(movement.quantity), new Prisma.Decimal(0));
       if (available.lessThan(supplyRequest.quantity)) throw new Error('STOCK_INTRANT_INSUFFISANT');
-      const costKnown = ledger.length > 0 && ledger.every((movement) => movement.unitCostCdf !== null);
+      const costKnown = ledger.length > 0 && ledger.every((movement) => movement.unitCostBase !== null);
       const stockValue = costKnown
-        ? ledger.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostCdf!)), new Prisma.Decimal(0))
+        ? ledger.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostBase!)), new Prisma.Decimal(0))
         : null;
-      const unitCostCdf = stockValue && available.greaterThan(0) ? stockValue.div(available) : null;
+      const unitCostBase = stockValue && available.greaterThan(0) ? stockValue.div(available) : null;
 
       await tx.stockMovement.create({
         data: {
           kind: 'RAW_MATERIAL',
           materialId: supplyRequest.materialId,
           quantity: supplyRequest.quantity.negated(),
-          unitCostCdf,
+          unitCostBase,
           reference: `DEMANDE-${supplyRequest.id}`,
           location: 'Sortie magasin vers production',
           note: `Demande d’intrant servie · ${supplyRequest.note ?? ''}`.trim(),

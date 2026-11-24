@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import type { Vocabulary } from '@/lib/organization/catalog';
 
 export interface SupplyRequestRow {
   id: string;
@@ -22,6 +23,7 @@ export interface SupplyRequestRow {
 interface SupplyRequestsPanelProps {
   requests: SupplyRequestRow[];
   canManage: boolean;
+  vocabulary: Vocabulary;
 }
 
 const statusLabels: Record<string, string> = {
@@ -30,14 +32,14 @@ const statusLabels: Record<string, string> = {
   REJECTED: 'Refusé'
 };
 
-export function SupplyRequestsPanel({ requests, canManage }: SupplyRequestsPanelProps) {
+export function SupplyRequestsPanel({ requests, canManage, vocabulary: t }: SupplyRequestsPanelProps) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   async function decide(id: string, decision: 'FULFILL' | 'REJECT') {
     const prompt = decision === 'FULFILL'
-      ? 'Confirmer la remise de cette quantité à la Production ? Le stock magasin sera décrémenté.'
+      ? `Confirmer la remise de cette quantité à l’équipe ${t.operationsTeam.toLowerCase()} ? Le stock sera décrémenté.`
       : 'Confirmer le refus de cette demande ?';
     if (!window.confirm(prompt)) return;
 
@@ -62,11 +64,11 @@ export function SupplyRequestsPanel({ requests, canManage }: SupplyRequestsPanel
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Demandes d’intrants de la Production</CardTitle>
+        <CardTitle>{`Demandes de réapprovisionnement — ${t.materials.toLowerCase()}`}</CardTitle>
         <CardDescription>
           {canManage
-            ? 'Vérifiez le stock magasin avant de remettre les intrants. La remise décrémente le stock.'
-            : 'Suivi des demandes enregistrées par la Production et de leur traitement par le dépôt.'}
+            ? 'Vérifiez le stock avant de remettre les quantités. La remise décrémente le stock.'
+            : `Suivi des demandes de l’équipe ${t.operationsTeam.toLowerCase()} et de leur traitement (${t.depot.toLowerCase()}).`}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -75,7 +77,7 @@ export function SupplyRequestsPanel({ requests, canManage }: SupplyRequestsPanel
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Intrant</TableHead>
+                <TableHead>{t.material}</TableHead>
                 <TableHead>Demandé</TableHead>
                 <TableHead>Stock disponible</TableHead>
                 <TableHead>Demandé par</TableHead>
@@ -114,7 +116,7 @@ export function SupplyRequestsPanel({ requests, canManage }: SupplyRequestsPanel
               {requests.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={canManage ? 8 : 7} className='py-6 text-center text-muted-foreground'>
-                    Aucune demande d’intrant enregistrée.
+                    Aucune demande enregistrée.
                   </TableCell>
                 </TableRow>
               )}

@@ -18,6 +18,87 @@ enum AppRole {
 
 enum Currency {
   CDF
+  USD
+  EUR
+  XAF
+  ZAR
+}
+
+/// Secteur d'activité : détermine les modules et le vocabulaire proposés par défaut.
+enum Sector {
+  MANUFACTURING
+  MINING
+  TRADE
+  DISTRIBUTION
+  AGRICULTURE
+  CONSTRUCTION
+  SERVICES
+  OTHER
+}
+
+enum OrganizationSize {
+  MICRO
+  SME
+  MID
+  LARGE
+}
+
+enum QualityResult {
+  PENDING
+  CONFORMING
+  NON_CONFORMING
+}
+
+/// Entreprise cliente d'Aulia Flow. Toutes les données métier lui sont rattachées
+/// et ne sont jamais visibles par une autre entreprise.
+model Organization {
+  id           String           @id @default(cuid())
+  name         String
+  slug         String           @unique
+  sector       Sector           @default(OTHER)
+  size         OrganizationSize @default(SME)
+  /// Modules activés (voir src/lib/organization/modules.ts)
+  modules      String[]
+  baseCurrency Currency         @default(CDF)
+  /// Termes propres à l'entreprise, qui remplacent ceux du secteur
+  vocabulary   Json             @default("{}")
+  country      String           @default("CD")
+  city         String?
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  appInvitations      AppInvitation[]
+  appNotifications    AppNotification[]
+  appUsers            AppUser[]
+  auditLogs           AuditLog[]
+  campaigns           Campaign[]
+  cashClosures        CashClosure[]
+  consignmentFlows    ConsignmentFlow[]
+  creditOverrides     CreditOverride[]
+  customers           Customer[]
+  depotReceipts       DepotReceipt[]
+  depotTransfers      DepotTransfer[]
+  expenses            Expense[]
+  fleetVehicles       FleetVehicle[]
+  inventoryCounts     InventoryCount[]
+  invoices            Invoice[]
+  machineDowntimes    MachineDowntime[]
+  materials           Material[]
+  operationalClosures OperationalClosure[]
+  payments            Payment[]
+  preorders           Preorder[]
+  products            Product[]
+  productionLots      ProductionLot[]
+  productionTargets   ProductionTarget[]
+  qualityChecks       QualityCheck[]
+  shipments           Shipment[]
+  stockMovements      StockMovement[]
+  supplyRequests      SupplyRequest[]
+  tariffs             Tariff[]
+  teamShifts          TeamShift[]
+
+  @@index([active, name])
 }
 
 enum OrderStatus {
@@ -60,6 +141,8 @@ enum ProductionStatus {
 
 model AppUser {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   username    String   @unique
   email       String   @unique
   fullName    String
@@ -69,18 +152,25 @@ model AppUser {
   temporaryPinHash String?
   temporaryPinAttempts Int @default(0)
   temporaryPinLockedAt DateTime?
-  dgSlot      String?  @unique
+  dgSlot      String?
+  /// Administrateur de la plateforme AULIA : crée et gère les entreprises clientes.
+  isPlatformAdmin Boolean @default(false)
   active      Boolean  @default(true)
   sessions    AuthSession[]
   notifications AppNotification[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([organizationId, dgSlot])
   @@index([role, active])
+
+  @@index([organizationId])
 }
 
 model AppInvitation {
   id                    String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   email                 String
   pendingEmail          String?  @unique
   recoveryPinHash       String?
@@ -98,6 +188,8 @@ model AppInvitation {
 
   @@index([role, expiresAt, acceptedAt])
   @@index([email, expiresAt, acceptedAt])
+
+  @@index([organizationId])
 }
 
 model AuthSession {
@@ -114,10 +206,14 @@ model AuthSession {
 
 model Product {
   id             String   @id @default(cuid())
-  name           String   @unique
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
   format         String
   unit           String   @default("unité")
   litersPerUnit  Decimal? @db.Decimal(20, 6)
+  /// Emballage consigné et réutilisable (bonbonne, fût, casier, bouteille gaz…)
+  returnableContainer Boolean @default(false)
   minimumStock   Int      @default(0)
   active         Boolean  @default(true)
   createdAt      DateTime @default(now())
@@ -132,11 +228,16 @@ model Product {
   depotTransfers DepotTransfer[]
   consignmentFlows ConsignmentFlow[]
 
+  @@unique([organizationId, name])
   @@index([active, name])
+
+  @@index([organizationId])
 }
 
 model Customer {
   id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   name           String
   phone          String?
   email          String?
@@ -157,10 +258,14 @@ model Customer {
 
   @@index([name])
   @@index([zone, category])
+
+  @@index([organizationId])
 }
 
 model ProductionTarget {
   id           String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   businessDate DateTime
   productId    String
   quantity     Int
@@ -171,10 +276,14 @@ model ProductionTarget {
   product      Product  @relation(fields: [productId], references: [id])
 
   @@index([businessDate, productId])
+
+  @@index([organizationId])
 }
 
 model CreditOverride {
   id           String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   customerId   String
   shipmentId   String?
   amount       Decimal  @db.Decimal(20, 2)
@@ -185,20 +294,28 @@ model CreditOverride {
   customer     Customer @relation(fields: [customerId], references: [id])
 
   @@index([customerId, createdAt])
+
+  @@index([organizationId])
 }
 
 model FleetVehicle {
   id          String   @id @default(cuid())
-  plate       String   @unique
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plate       String
   driverName  String
   phone       String?
   active      Boolean  @default(true)
   createdById String
   createdAt   DateTime @default(now())
+
+  @@unique([organizationId, plate])
 }
 
 model DepotTransfer {
   id           String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   transferCode String   @unique
   productId    String
   quantity     Int
@@ -211,10 +328,14 @@ model DepotTransfer {
   product      Product  @relation(fields: [productId], references: [id])
 
   @@index([status, plannedAt])
+
+  @@index([organizationId])
 }
 
 model Tariff {
   id           String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   productId    String
   customerId   String?
   customerType String
@@ -229,18 +350,22 @@ model Tariff {
   customer     Customer? @relation(fields: [customerId], references: [id])
 
   @@index([productId, customerType, validFrom])
+
+  @@index([organizationId])
 }
 
 model ProductionLot {
   id            String          @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   lotCode       String          @unique
   productId     String
   lineName      String
   shiftName     String
   quantity      Int
   rejected      Int             @default(0)
-  productionCostCdf Decimal?    @db.Decimal(20, 2)
-  unitCostCdf      Decimal?     @db.Decimal(20, 6)
+  productionCostBase Decimal?   @map("productionCostCdf") @db.Decimal(20, 2)
+  unitCostBase     Decimal?     @map("unitCostCdf") @db.Decimal(20, 6)
   status        ProductionStatus @default(COMPLETED)
   startedAt     DateTime
   completedAt   DateTime?
@@ -251,14 +376,19 @@ model ProductionLot {
   consumptions  ProductionConsumption[]
   receipt       DepotReceipt?
   stockMovements StockMovement[]
+  qualityChecks QualityCheck[]
 
   @@index([startedAt, lineName])
   @@index([status, createdAt])
+
+  @@index([organizationId])
 }
 
 model Material {
   id             String   @id @default(cuid())
-  name           String   @unique
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
   category       String   @default("AUTRE")
   unit           String
   minimumStock   Decimal  @default(0) @db.Decimal(20, 3)
@@ -269,6 +399,9 @@ model Material {
   supplyRequests SupplyRequest[]
   stockMovements StockMovement[]
   inventoryCounts InventoryCount[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
 }
 
 model ProductionConsumption {
@@ -284,6 +417,8 @@ model ProductionConsumption {
 
 model SupplyRequest {
   id              String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   materialId      String
   quantity        Decimal  @db.Decimal(20, 3)
   status          String   @default("PENDING")
@@ -295,10 +430,14 @@ model SupplyRequest {
   material        Material @relation(fields: [materialId], references: [id])
 
   @@index([status, requestedAt])
+
+  @@index([organizationId])
 }
 
 model MachineDowntime {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   lineName    String
   reason      String
   durationMin Int
@@ -308,22 +447,32 @@ model MachineDowntime {
   reportedById String
 
   @@index([lineName, startedAt])
+
+  @@index([organizationId])
 }
 
-model WaterQualityTest {
+model QualityCheck {
   id             String   @id @default(cuid())
-  testedAt       DateTime @default(now())
-  ph             Decimal? @db.Decimal(5, 2)
-  conductivity   Decimal? @db.Decimal(10, 2)
-  bacteriology   String
-  note            String?
-  testedById      String
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  checkedAt      DateTime @default(now())
+  subject        String
+  lotId          String?
+  /// Mesures saisies : [{ name, value, unit?, min?, max? }]
+  parameters     Json     @default("[]")
+  result         QualityResult @default(PENDING)
+  note           String?
+  testedById     String
+  lot            ProductionLot? @relation(fields: [lotId], references: [id])
 
-  @@index([testedAt])
+  @@index([organizationId, checkedAt])
+  @@index([lotId])
 }
 
 model DepotReceipt {
   id            String        @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   lotId         String        @unique
   acceptedQty   Int
   rejectedQty   Int           @default(0)
@@ -334,10 +483,14 @@ model DepotReceipt {
   lot           ProductionLot @relation(fields: [lotId], references: [id])
 
   @@index([receivedAt, location])
+
+  @@index([organizationId])
 }
 
 model Shipment {
   id              String      @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   slipCode        String      @unique
   customerId      String
   status          OrderStatus @default(PENDING_FINANCE)
@@ -363,6 +516,8 @@ model Shipment {
 
   @@index([status, createdAt])
   @@index([customerId, createdAt])
+
+  @@index([organizationId])
 }
 
 model ShipmentItem {
@@ -372,7 +527,7 @@ model ShipmentItem {
   containerMode String @default("PURCHASE")
   orderedQty  Int
   loadedQty   Int      @default(0)
-  costCdf     Decimal? @db.Decimal(20, 2)
+  costBase    Decimal? @map("costCdf") @db.Decimal(20, 2)
   unitPrice   Decimal  @db.Decimal(20, 2)
   currency    Currency @default(CDF)
   shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
@@ -383,6 +538,8 @@ model ShipmentItem {
 
 model Invoice {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   invoiceNo   String   @unique
   shipmentId  String   @unique
   customerId  String
@@ -397,10 +554,14 @@ model Invoice {
   payments    Payment[]
 
   @@index([customerId, dueAt])
+
+  @@index([organizationId])
 }
 
 model Payment {
   id          String      @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   requestKey  String?     @unique
   customerId  String
   invoiceId   String?
@@ -416,10 +577,14 @@ model Payment {
   shipment    Shipment?   @relation(fields: [shipmentId], references: [id])
 
   @@index([receivedAt, mode])
+
+  @@index([organizationId])
 }
 
 model Expense {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   category    String
   description String
   supplier    String?
@@ -431,10 +596,14 @@ model Expense {
   spentAt     DateTime @default(now())
 
   @@index([spentAt, category])
+
+  @@index([organizationId])
 }
 
 model CashClosure {
   id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   businessDate   DateTime
   paymentMode    PaymentMode
   expectedAmount Decimal  @db.Decimal(20, 2)
@@ -444,11 +613,15 @@ model CashClosure {
   closedById     String
   closedAt       DateTime @default(now())
 
-  @@unique([businessDate, paymentMode])
+  @@unique([organizationId, businessDate, paymentMode])
+
+  @@index([organizationId])
 }
 
 model Preorder {
   id           String      @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   orderCode    String      @unique
   customerId   String
   requestedAt  DateTime    @default(now())
@@ -467,6 +640,8 @@ model Preorder {
   shipment     Shipment?   @relation(fields: [shipmentId], references: [id])
 
   @@index([status, requestedAt])
+
+  @@index([organizationId])
 }
 
 model PreorderItem {
@@ -481,6 +656,8 @@ model PreorderItem {
 
 model Campaign {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   name        String
   zone        String?
   startsAt    DateTime
@@ -490,10 +667,14 @@ model Campaign {
   targetQty   Int?
   createdById String
   createdAt   DateTime @default(now())
+
+  @@index([organizationId])
 }
 
 model ConsignmentFlow {
   id           String          @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   customerId   String
   containerProductId String?
   quantity     Int
@@ -506,16 +687,20 @@ model ConsignmentFlow {
   containerProduct Product?    @relation(fields: [containerProductId], references: [id])
 
   @@index([customerId, recordedAt])
+
+  @@index([organizationId])
 }
 
 model StockMovement {
   id            String    @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   kind          StockKind
   productId     String?
   materialId    String?
   lotId         String?
   quantity      Decimal   @db.Decimal(20, 3)
-  unitCostCdf   Decimal?  @db.Decimal(20, 6)
+  unitCostBase  Decimal?  @map("unitCostCdf") @db.Decimal(20, 6)
   reference     String?
   location      String?
   note          String?
@@ -527,10 +712,14 @@ model StockMovement {
 
   @@index([kind, productId, createdAt])
   @@index([kind, materialId, createdAt])
+
+  @@index([organizationId])
 }
 
 model InventoryCount {
   id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   kind           StockKind
   productId      String?
   materialId     String?
@@ -549,16 +738,22 @@ model InventoryCount {
   material       Material? @relation(fields: [materialId], references: [id])
 
   @@index([businessDate, kind])
+
+  @@index([organizationId])
 }
 
 model TeamShift {
   id          String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   name        String
   startsAt    DateTime
   endsAt      DateTime
   lineName    String?
   createdById String
   attendance Attendance[]
+
+  @@index([organizationId])
 }
 
 model Attendance {
@@ -575,6 +770,8 @@ model Attendance {
 
 model AuditLog {
   id         String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   actorId    String
   action     String
   entity     String
@@ -585,10 +782,14 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([entity, entityId])
+
+  @@index([organizationId])
 }
 
 model AppNotification {
   id        String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   userId    String
   eventKey  String?  @unique
   title     String
@@ -599,11 +800,15 @@ model AppNotification {
   user      AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt])
+
+  @@index([organizationId])
 }
 
 model OperationalClosure {
   id                String   @id @default(cuid())
-  businessDate      DateTime @unique
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  businessDate      DateTime
   status            String   @default("CLOSED")
   inventoryVariance Decimal  @default(0) @db.Decimal(20, 3)
   cashVariance      Decimal  @default(0) @db.Decimal(20, 2)
@@ -612,5 +817,8 @@ model OperationalClosure {
   closedById        String
   closedAt          DateTime @default(now())
 
+  @@unique([organizationId, businessDate])
   @@index([businessDate, status])
+
+  @@index([organizationId])
 }

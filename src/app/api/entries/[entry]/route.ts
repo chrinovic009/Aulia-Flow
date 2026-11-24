@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { db } from '@/lib/db';
 import { authorizeApi, type AppRole } from '@/lib/auth/app-access';
+import type { ModuleKey } from '@/lib/organization/catalog';
+import { evaluateQuality, qualityParametersSchema } from '@/lib/quality';
 
 type EntryName =
   | 'production-target'
@@ -11,7 +12,7 @@ type EntryName =
   | 'cash-closure'
   | 'expense'
   | 'supply-request'
-  | 'water-quality'
+  | 'quality-check'
   | 'machine-downtime'
   | 'material-receipt'
   | 'fleet-vehicle'
@@ -35,7 +36,7 @@ const roleByEntry: Record<EntryName, AppRole> = {
   'customer-credit-limit': 'FINANCE',
   'production-lot': 'PRODUCTION',
   'supply-request': 'PRODUCTION',
-  'water-quality': 'PRODUCTION',
+  'quality-check': 'PRODUCTION',
   'machine-downtime': 'PRODUCTION',
   'material-receipt': 'LOGISTICS',
   'fleet-vehicle': 'LOGISTICS',
@@ -47,6 +48,29 @@ const roleByEntry: Record<EntryName, AppRole> = {
   'depot-return': 'DEPOT',
   'depot-stock-entry': 'DEPOT',
   'inventory-count': 'DEPOT'
+};
+/** Module dont dépend chaque formulaire. */
+const moduleByEntry: Partial<Record<EntryName, ModuleKey[]>> = {
+  'production-target': ['production'],
+  'production-lot': ['production'],
+  'supply-request': ['production'],
+  'quality-check': ['quality'],
+  'machine-downtime': ['maintenance'],
+  'team-shift': ['teams'],
+  'cash-closure': ['finance'],
+  expense: ['finance'],
+  'customer-credit-limit': ['sales'],
+  'manager-shipment-approval': ['sales'],
+  'material-receipt': ['inventory'],
+  'fleet-vehicle': ['logistics'],
+  'depot-transfer': ['logistics'],
+  tariff: ['sales'],
+  campaign: ['marketing'],
+  'depot-loading': ['sales', 'logistics'],
+  'depot-return': ['consignment'],
+  'depot-stock-entry': ['inventory'],
+  'inventory-count': ['inventory'],
+  material: ['inventory', 'production']
 };
 const str = z.string().trim();
 const positiveInt = z.number().int().positive();
@@ -86,10 +110,12 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
     quantity: z.number().positive(),
     note: str.max(500).optional()
   }),
-  'water-quality': z.object({
-    ph: z.number().min(0).max(14).optional(),
-    conductivity: z.number().min(0).optional(),
-    bacteriology: str.min(2).max(200),
+  'quality-check': z.object({
+    subject: str.min(2).max(160),
+    checkedAt: z.string().optional(),
+    lotId: str.optional(),
+    parameters: qualityParametersSchema,
+    result: z.enum(['PENDING', 'CONFORMING', 'NON_CONFORMING']).optional(),
     note: str.max(500).optional()
   }),
   'machine-downtime': z.object({
@@ -102,7 +128,7 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
   'material-receipt': z.object({
     materialId: str.min(1),
     quantity: z.number().positive(),
-    unitCostCdf: positiveMoney,
+    unitCostBase: positiveMoney,
     supplier: str.min(2).max(160),
     reference: str.max(120).optional()
   }),
@@ -164,7 +190,7 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
     .object({
         materialId: str.min(1),
       quantity: z.number().finite().positive(),
-      unitCostCdf: positiveMoney.optional(),
+      unitCostBase: positiveMoney.optional(),
       location: str.max(120).optional(),
       note: str.max(500).optional()
     }),
@@ -234,8 +260,12 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
   if (!Object.hasOwn(roleByEntry, rawEntry))
     return NextResponse.json({ error: 'Formulaire inconnu.' }, { status: 404 });
   const entry = rawEntry as EntryName;
-  const access = await authorizeApi([roleByEntry[entry]]);
+  const access = await authorizeApi([roleByEntry[entry]], { anyModule: moduleByEntry[entry] ?? [] });
   if ('response' in access) return access.response;
+  const { db } = access;
+  // Les emballages consignés ne sont suivis que si l'entreprise a activé ce module.
+  const consignment = access.organization.modules.includes('consignment');
+  const isReturnable = (product: { returnableContainer: boolean } | null | undefined) => Boolean(consignment && product?.returnableContainer);
   const parsed = schemas[entry].safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json(
@@ -259,7 +289,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
         if (new Set(consumptions.map((item) => item.materialId)).size !== consumptions.length) throw new Error('INTRANT_DUPLIQUE');
         result = await db.$transaction(async (tx) => {
           const goodQuantity = Number(value.quantity) - Number(value.rejected ?? 0);
-          const is20L = /20\s*(?:l|litre|litres)/i.test(`${product.format} ${product.name}`);
+          const is20L = isReturnable(product);
           if (is20L && goodQuantity > 0) {
             await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${product.id} FOR UPDATE`;
             const containers = await tx.stockMovement.aggregate({ where: { productId: product.id, kind: 'RETURNABLE_CONTAINER' }, _sum: { quantity: true } });
@@ -286,7 +316,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
               createdById: userId
             }
           });
-          if (is20L && goodQuantity > 0) await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: product.id, quantity: -goodQuantity, reference: lotCode, note: 'Bonbonnes vides envoyées au lavage et remplissage', createdById: userId } });
+          if (is20L && goodQuantity > 0) await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: product.id, quantity: -goodQuantity, reference: lotCode, note: 'Emballages vides réutilisés pour le conditionnement', createdById: userId } });
           for (const item of consumptions) {
             await tx.productionConsumption.create({
               data: { lotId: lot.id, materialId: item.materialId, quantity: item.quantity }
@@ -420,17 +450,22 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
         });
         break;
       }
-      case 'water-quality':
-        result = await db.waterQualityTest.create({
+      case 'quality-check': {
+        const input = parsed.data as z.infer<typeof schemas['quality-check']> & { parameters: z.infer<typeof qualityParametersSchema>; result?: 'PENDING' | 'CONFORMING' | 'NON_CONFORMING' };
+        if (input.lotId && !(await db.productionLot.findFirst({ where: { id: input.lotId }, select: { id: true } }))) throw new Error('LOT_INTROUVABLE');
+        result = await db.qualityCheck.create({
           data: {
-            ph: (value.ph as number) ?? null,
-            conductivity: (value.conductivity as number) ?? null,
-            bacteriology: value.bacteriology as string,
-            note: (value.note as string) || null,
+            subject: input.subject,
+            checkedAt: input.checkedAt ? new Date(input.checkedAt) : new Date(),
+            lotId: input.lotId ?? null,
+            parameters: input.parameters,
+            result: evaluateQuality(input.parameters, input.result),
+            note: input.note || null,
             testedById: userId
           }
         });
         break;
+      }
       case 'machine-downtime': {
         const start = new Date(value.startedAt as string);
         const end = value.endedAt ? new Date(value.endedAt as string) : null;
@@ -461,7 +496,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
               kind: 'RAW_MATERIAL',
               materialId: material.id,
               quantity: value.quantity as number,
-              unitCostCdf: value.unitCostCdf as string,
+              unitCostBase: value.unitCostBase as string,
               reference: (value.reference as string) || null,
               note: `Réception fournisseur: ${value.supplier}`,
               createdById: userId
@@ -583,15 +618,15 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
             a.productId.localeCompare(b.productId)
           )) {
             await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${requestItem.productId} FOR UPDATE`;
-            const ledger = await tx.stockMovement.findMany({ where: { productId: requestItem.productId, kind: 'FINISHED_PRODUCT' }, select: { quantity: true, unitCostCdf: true } });
+            const ledger = await tx.stockMovement.findMany({ where: { productId: requestItem.productId, kind: 'FINISHED_PRODUCT' }, select: { quantity: true, unitCostBase: true } });
             const stockQty = ledger.reduce((sum, movement) => sum + movement.quantity.toNumber(), 0);
             if (stockQty < requestItem.loadedQty)
               throw new Error('STOCK_PRODUIT_INSUFFISANT');
-            const costsKnown = ledger.length > 0 && ledger.every((movement) => movement.unitCostCdf !== null);
-            const stockValue = costsKnown ? ledger.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostCdf!)), new Prisma.Decimal(0)) : null;
+            const costsKnown = ledger.length > 0 && ledger.every((movement) => movement.unitCostBase !== null);
+            const stockValue = costsKnown ? ledger.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostBase!)), new Prisma.Decimal(0)) : null;
             costByProduct.set(requestItem.productId, stockValue && stockQty > 0 ? stockValue.div(stockQty) : null);
-            const product = await tx.product.findUnique({ where: { id: requestItem.productId }, select: { format: true, name: true } });
-            if (product && /20\s*(?:l|litre|litres)/i.test(`${product.format} ${product.name}`)) {
+            const product = await tx.product.findUnique({ where: { id: requestItem.productId }, select: { returnableContainer: true } });
+            if (isReturnable(product)) {
               const containers = await tx.stockMovement.aggregate({ where: { productId: requestItem.productId, kind: 'RETURNABLE_CONTAINER' }, _sum: { quantity: true } });
               if ((containers._sum.quantity?.toNumber() ?? 0) < requestItem.loadedQty) throw new Error('BONBONNES_PLEINES_INSUFFISANTES');
             }
@@ -615,7 +650,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
             const item = shipment.items.find((line) => line.productId === requestItem.productId)!;
             await tx.shipmentItem.update({
               where: { id: item.id },
-              data: { loadedQty: requestItem.loadedQty, costCdf: costByProduct.get(item.productId)?.mul(requestItem.loadedQty) ?? null }
+              data: { loadedQty: requestItem.loadedQty, costBase: costByProduct.get(item.productId)?.mul(requestItem.loadedQty) ?? null }
             });
             if (requestItem.loadedQty > 0)
               await tx.stockMovement.create({
@@ -623,16 +658,16 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
                   kind: 'FINISHED_PRODUCT',
                   productId: item.productId,
                   quantity: -requestItem.loadedQty,
-                  unitCostCdf: costByProduct.get(item.productId),
+                  unitCostBase: costByProduct.get(item.productId),
                   reference: shipment.slipCode,
-                  location: 'Sortie usine',
+                  location: 'Sortie',
                   note: `Chargé pour ${shipment.customerId}`,
                   createdById: userId
                 }
               });
-            const shippedProduct = await tx.product.findUnique({ where: { id: item.productId }, select: { format: true, name: true } });
-            if (requestItem.loadedQty > 0 && shippedProduct && /20\s*(?:l|litre|litres)/i.test(`${shippedProduct.format} ${shippedProduct.name}`)) {
-              await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: item.productId, quantity: -requestItem.loadedQty, reference: shipment.slipCode, note: 'Bonbonnes pleines sorties en livraison', createdById: userId } });
+            const shippedProduct = await tx.product.findUnique({ where: { id: item.productId }, select: { returnableContainer: true } });
+            if (requestItem.loadedQty > 0 && isReturnable(shippedProduct)) {
+              await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: item.productId, quantity: -requestItem.loadedQty, reference: shipment.slipCode, note: 'Emballages pleins sortis en livraison', createdById: userId } });
               if (item.containerMode !== 'REFILL') {
                 await tx.consignmentFlow.create({ data: { customerId: shipment.customerId, containerProductId: item.productId, quantity: -requestItem.loadedQty, condition: 'REUSABLE', reference: shipment.slipCode, recordedById: userId, note: 'Consignes confiées au client à la livraison' } });
               }
@@ -640,7 +675,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
           }
           if (shipment.preorder) await tx.preorder.update({ where: { id: shipment.preorder.id }, data: { status: 'DELIVERED' } });
           const reviewers = await tx.appUser.findMany({ where: { role: { in: ['MANAGER', 'DG'] }, active: true }, select: { id: true, role: true } });
-          for (const reviewer of reviewers) await tx.appNotification.create({ data: { userId: reviewer.id, eventKey: `shipment-departed:${shipment.id}:${reviewer.id}`, title: 'Camion sorti de l’usine', body: `${shipment.slipCode} a quitté le dépôt à ${new Date(value.departureAt as string).toLocaleString('fr-FR')}.`, href: reviewer.role === 'DG' ? '/dashboard/dg/logistics' : '/dashboard/manager/approvals' } });
+          for (const reviewer of reviewers) await tx.appNotification.create({ data: { userId: reviewer.id, eventKey: `shipment-departed:${shipment.id}:${reviewer.id}`, title: 'Expédition partie', body: `${shipment.slipCode} est parti à ${new Date(value.departureAt as string).toLocaleString('fr-FR')}.`, href: reviewer.role === 'DG' ? '/dashboard/logistics' : '/dashboard/manager/approvals' } });
           return { id: shipment.id, slipCode: shipment.slipCode };
         });
         result = loadedShipment;
@@ -654,8 +689,8 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
         result = await db.$transaction(async (tx) => {
           const containerProductId = value.containerProductId as string;
           await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${containerProductId} FOR UPDATE`;
-          const containerProduct = await tx.product.findFirst({ where: { id: containerProductId, active: true }, select: { id: true, name: true, format: true } });
-          if (!containerProduct || !/20\s*(?:l|litre|litres)/i.test(`${containerProduct.format} ${containerProduct.name}`)) throw new Error('FORMAT_BONBONNE_INVALIDE');
+          const containerProduct = await tx.product.findFirst({ where: { id: containerProductId, active: true }, select: { id: true, returnableContainer: true } });
+          if (!containerProduct || !isReturnable(containerProduct)) throw new Error('FORMAT_BONBONNE_INVALIDE');
           const reusableQty = Number(value.reusableQty);
           const damagedContainerQty = Number(value.damagedContainerQty);
           const damagedQty = value.damagedQty as number;
@@ -671,8 +706,8 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
           }
           const reference = (value.reference as string) || `RET-${Date.now()}`;
           const flow = reusableQty > 0 ? await tx.consignmentFlow.create({ data: { customerId: customer.id, containerProductId, quantity: reusableQty, condition: 'REUSABLE', reference, recordedById: userId } }) : null;
-          if (damagedContainerQty > 0) await tx.consignmentFlow.create({ data: { customerId: customer.id, containerProductId, quantity: damagedContainerQty, condition: 'DAMAGED', reference, recordedById: userId, note: 'Bonbonnes consignées endommagées à la réception' } });
-          if (reusableQty > 0) await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: containerProductId, quantity: reusableQty, reference, note: 'Retour de bonbonnes vides réutilisables au dépôt', createdById: userId } });
+          if (damagedContainerQty > 0) await tx.consignmentFlow.create({ data: { customerId: customer.id, containerProductId, quantity: damagedContainerQty, condition: 'DAMAGED', reference, recordedById: userId, note: 'Emballages consignés endommagés à la réception' } });
+          if (reusableQty > 0) await tx.stockMovement.create({ data: { kind: 'RETURNABLE_CONTAINER', productId: containerProductId, quantity: reusableQty, reference, note: 'Retour d’emballages vides réutilisables', createdById: userId } });
           if (damagedQty > 0 && damagedProductId)
             await tx.stockMovement.create({
               data: {
@@ -731,7 +766,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
               select: { quantity: true }
             }),
             tx.stockMovement.aggregate({ where, _sum: { quantity: true } }),
-            tx.stockMovement.findMany({ where, select: { quantity: true, unitCostCdf: true } })
+            tx.stockMovement.findMany({ where, select: { quantity: true, unitCostBase: true } })
           ]);
           const openingQty = before._sum.quantity?.toNumber() ?? 0;
           const receivedQty = dayMovements.reduce(
@@ -744,9 +779,9 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
           );
           const damagedQty = value.damagedQty as number;
           const currentQty = current._sum.quantity?.toNumber() ?? 0;
-          const knownCost = currentMovements.length > 0 && currentMovements.every((movement) => movement.unitCostCdf !== null);
-          const stockValue = knownCost ? currentMovements.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostCdf!)), new Prisma.Decimal(0)) : null;
-          const unitCostCdf = stockValue && currentQty > 0 ? stockValue.div(currentQty) : null;
+          const knownCost = currentMovements.length > 0 && currentMovements.every((movement) => movement.unitCostBase !== null);
+          const stockValue = knownCost ? currentMovements.reduce((sum, movement) => sum.plus(movement.quantity.mul(movement.unitCostBase!)), new Prisma.Decimal(0)) : null;
+          const unitCostBase = stockValue && currentQty > 0 ? stockValue.div(currentQty) : null;
           const physicalQty = value.physicalQty as number;
           if (damagedQty > Math.max(0, currentQty)) throw new Error('STOCK_PRODUIT_INSUFFISANT');
           const theoreticalQty = currentQty - damagedQty;
@@ -777,7 +812,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
                 kind,
                 ...movementItem,
                 quantity: -damagedQty,
-                unitCostCdf,
+                unitCostBase,
                 reference: count.id,
                 location: (value.location as string) || null,
                 note: `Casse déclarée lors de l’inventaire dépôt${note ? ` — ${note}` : ''}`,
@@ -790,7 +825,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
                 kind,
                 ...movementItem,
                 quantity: variance,
-                unitCostCdf,
+                unitCostBase,
                 reference: count.id,
                 location: (value.location as string) || null,
                 note: `Ajustement après comptage physique dépôt${note ? ` — ${note}` : ''}`,
@@ -812,7 +847,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
                 kind: 'RAW_MATERIAL',
                 materialId,
               quantity: value.quantity as number,
-              unitCostCdf: (value.unitCostCdf as string | undefined) ?? null,
+              unitCostBase: (value.unitCostBase as string | undefined) ?? null,
               reference: `DEPOT-${randomUUID()}`,
               location: (value.location as string | undefined) || null,
               note: (value.note as string | undefined) || 'Entrée de stock enregistrée au dépôt',
@@ -830,7 +865,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
                   productId: null,
                 materialId: materialId ?? null,
                 quantity: String(value.quantity),
-                unitCostCdf: (value.unitCostCdf as string | undefined) ?? null,
+                unitCostBase: (value.unitCostBase as string | undefined) ?? null,
                 location: (value.location as string | undefined) ?? null
               }
             }
@@ -858,7 +893,8 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
     const status =
       reason === 'CLIENT_INTROUVABLE' ||
       reason === 'INTRANT_INTROUVABLE' ||
-      reason === 'REFERENCE_STOCK_INTROUVABLE'
+      reason === 'REFERENCE_STOCK_INTROUVABLE' ||
+      reason === 'LOT_INTROUVABLE'
         ? 404
         : reason === 'BON_NON_AUTORISE'
           ? 403
@@ -877,15 +913,17 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
         : reason === 'STOCK_PRODUIT_INSUFFISANT'
           ? 'Le stock disponible est insuffisant pour cette opération.'
           : reason === 'BONBONNES_VIDES_INSUFFISANTES'
-            ? 'Le stock de bonbonnes vides réutilisables est insuffisant.'
+            ? 'Le stock d’emballages vides réutilisables est insuffisant.'
             : reason === 'BONBONNES_PLEINES_INSUFFISANTES'
               ? 'Le stock de contenants disponibles est insuffisant pour ce chargement.'
               : reason === 'FORMAT_BONBONNE_INVALIDE'
-                ? 'La référence sélectionnée ne correspond pas à un format de bonbonne 20 L.'
+                ? 'La référence sélectionnée n’est pas marquée comme emballage consigné dans le catalogue.'
                 : reason === 'CHARGEMENT_INCOMPLET'
                   ? 'Le chargement doit contenir toutes les lignes du bon aux quantités commandées.'
           : reason === 'REFERENCE_STOCK_INTROUVABLE'
             ? 'Cette référence est absente ou archivée dans le catalogue.'
+          : reason === 'LOT_INTROUVABLE'
+            ? 'Le lot indiqué est introuvable.'
             : reason || 'La saisie n’a pas pu être enregistrée.';
     return NextResponse.json({ error: message }, { status });
   }

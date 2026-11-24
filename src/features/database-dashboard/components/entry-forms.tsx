@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ToggleForm } from '@/components/forms/toggle-form';
+import { capitalize, type ModuleKey, type Vocabulary } from '@/lib/organization/catalog';
 
 type Choice = { value: string; label: string; customerId?: string; dueAmount?: string; paidAmount?: string; previousPaymentAmounts?: number[]; creditSale?: boolean; refillable?: boolean };
 type FormField = {
@@ -52,29 +53,35 @@ const f = (
   extra: Partial<FormField> = {}
 ): FormField => ({ name, label, type, required, ...extra });
 
-function getForms(section: string, role: string, options: EntryOptions): EntryForm[] {
+type FormContext = { t: Vocabulary; modules: ModuleKey[]; cs: string };
+
+const qualityParameterSlots = [1, 2, 3, 4] as const;
+
+function getForms(section: string, role: string, options: EntryOptions, { t, modules, cs }: FormContext): EntryForm[] {
+  const has = (key: ModuleKey) => modules.includes(key);
+  const containerModes = [{ value: 'PURCHASE', label: `Achat avec ${t.container.toLowerCase()}` }, { value: 'REFILL', label: `Remplissage de l’${t.container.toLowerCase()} du client` }];
   const forms: Record<string, EntryForm[]> = {
     catalog: [
       {
-        title: 'Créer un produit fini ou un format',
+        title: `Créer une référence — ${t.product.toLowerCase()}`,
         description:
-          'Ajoutez une référence au catalogue. Cela ne crée aucune quantité en stock : les entrées seront enregistrées par la Production puis confirmées au dépôt.',
+          'Ajoutez une référence au catalogue. Cela ne crée aucune quantité en stock : les entrées sont enregistrées ensuite par les équipes.',
         endpoint: '/api/products',
         fields: [
-          f('name', 'Nom du produit (ex. Eau de source)'),
-          f('format', 'Format / conditionnement (ex. bouteille 1,5 L, sachet 500 ml)'),
-          f('unit', 'Unité de comptage (carton, fardeau, bidon…)'),
+          f('name', `Nom (${t.product.toLowerCase()})`),
+          f('format', 'Format / conditionnement / qualité (ex. carton de 12, tonne, sac 50 kg)'),
+          f('unit', 'Unité de comptage (pièce, carton, tonne, kg, litre…)'),
           f('minimumStock', 'Seuil minimum d’alerte', 'number', true, { min: '0', step: '1' })
         ]
       },
       {
-        title: 'Créer un intrant, emballage ou matériel',
+        title: `Créer une référence — ${t.material.toLowerCase()}`,
         description:
-          'La catégorie est libre : bouchons, préformes, étiquettes, films, produits de traitement, pièces de rechange ou toute autre référence utile.',
+          'La catégorie est libre : emballages, carburant, réactifs, pièces de rechange, fournitures ou toute autre référence utile.',
         endpoint: '/api/entries/material',
         fields: [
           f('name', 'Nom de la référence'),
-          f('category', 'Catégorie libre (ex. emballage, traitement, maintenance)'),
+          f('category', 'Catégorie libre (ex. emballage, carburant, maintenance)'),
           f('unit', 'Unité de stock (pièce, kg, rouleau, litre…)'),
           f('minimumStock', 'Seuil minimum d’alerte', 'number', true, { min: '0', step: '0.001' })
         ]
@@ -82,20 +89,20 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     operations: [
       {
-        title: 'Planifier un objectif de production',
-        description: 'L’objectif est enregistré pour la date et le format choisis.',
+        title: `Planifier un objectif — ${t.operations.toLowerCase()}`,
+        description: 'L’objectif est enregistré pour la date et la référence choisies.',
         endpoint: '/api/entries/production-target',
         fields: [
           f('businessDate', 'Date', 'date'),
-          f('productId', 'Format', 'select', true, { options: options.products }),
+          f('productId', t.product, 'select', true, { options: options.products }),
           f('quantity', 'Quantité visée', 'number', true, { min: '1' }),
-          f('lineName', 'Ligne de production', 'text', false),
+          f('lineName', t.line, 'text', false),
           f('shiftName', 'Quart / shift', 'text', false)
         ]
       },
       {
         title: 'Clôturer la journée d’exploitation',
-        description: 'Vérifie que tous les produits ont été comptés au dépôt et que les cinq modes de caisse sont clôturés. Tout écart exige une justification.',
+        description: `Vérifie que toutes les références ont été comptées (${t.depot.toLowerCase()}) et que les modes de caisse utilisés sont clôturés. Tout écart exige une justification.`,
         endpoint: '/api/manager/daily-closure',
         fields: [
           f('businessDate', 'Journée à clôturer', 'date'),
@@ -106,12 +113,12 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     approvals: [],
     teams: [
       {
-        title: 'Planifier une équipe / un shift',
-        description: 'Enregistrez le quart, sa ligne et les personnes affectées.',
+        title: 'Planifier une équipe / un poste',
+        description: 'Enregistrez le quart, son lieu et les personnes affectées.',
         endpoint: '/api/entries/team-shift',
         fields: [
           f('name', 'Nom du shift'),
-          f('lineName', 'Ligne / poste', 'text', false),
+          f('lineName', t.line, 'text', false),
           f('startsAt', 'Début', 'datetime-local'),
           f('endsAt', 'Fin', 'datetime-local'),
           f('employee', 'Chef d’équipe / responsable affecté'),
@@ -121,11 +128,11 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     cash: [
       {
-        title: 'Facturer une commande Marketing',
-        description: 'Sélectionnez la commande en attente. Le système calcule le total avec le tarif actif du produit et de la catégorie client, puis crée la facture et le bon de sortie. Le règlement se saisit ensuite dans Finance > Caisse.',
+        title: 'Facturer une commande',
+        description: `Sélectionnez la commande en attente. Le système calcule le total avec le tarif actif de la référence et de la catégorie ${t.customer.toLowerCase()}, puis crée la facture et le bon de sortie. Le règlement se saisit ensuite dans Finance > Caisse.`,
         endpoint: '/api/finance/preorders/prepare',
         submitLabel: 'Créer la facture et le bon de sortie',
-        fields: [f('preorderId', 'Commande Marketing à traiter', 'select', true, { options: options.preorders ?? [] })]
+        fields: [f('preorderId', 'Commande à traiter', 'select', true, { options: options.preorders ?? [] })]
       },
       {
         title: 'Décider sur un bon de sortie',
@@ -140,14 +147,14 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
       },
       {
         title: 'Enregistrer un encaissement',
-        description: 'Associez le règlement à un client et à une facture ou un bon de sortie.',
+        description: `Associez le règlement à un ${t.customer.toLowerCase()} et à une facture ou un bon de sortie.`,
         endpoint: '/api/finance/payments',
         fields: [
-          f('customerId', 'Client', 'select', true, { options: options.customers }),
+          f('customerId', t.customer, 'select', true, { options: options.customers }),
           f('invoiceId', 'Facture avec solde dû', 'select', true, {
             options: [{ value: '', label: 'Sélectionner une facture' }, ...options.invoices]
           }),
-          f('amount', 'Montant (FC)', 'number', true, { min: '0.01', step: '0.01' }),
+          f('amount', `Montant (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
           f('mode', 'Mode de paiement', 'select', true, { options: options.paymentModes }),
           f('reference', 'Référence du paiement', 'text', false)
         ]
@@ -159,7 +166,7 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
         fields: [
           f('businessDate', 'Date de caisse', 'date'),
           f('paymentMode', 'Mode de paiement', 'select', true, { options: options.paymentModes }),
-          f('countedAmount', 'Montant physiquement compté (FC)', 'number', true, {
+          f('countedAmount', `Montant physiquement compté (${cs})`, 'number', true, {
             min: '0',
             step: '0.01'
           }),
@@ -169,39 +176,39 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     receivables: [
       {
-        title: 'Créer une fiche client',
-        description: 'Le plafond de crédit est saisi en francs congolais (FC).',
+        title: `Créer une fiche — ${t.customer.toLowerCase()}`,
+        description: `Le plafond de crédit est saisi en ${cs}.`,
         endpoint: '/api/marketing/customers',
         fields: [
-          f('name', 'Nom du client'),
+          f('name', `Nom du ${t.customer.toLowerCase()}`),
           f('phone', 'Téléphone', 'tel', false),
           f('email', 'E-mail', 'email', false),
           f('address', 'Adresse', 'text', false),
           f('zone', 'Zone géographique', 'text', false),
-          f('category', 'Type de commerce'),
-          f('creditLimit', 'Plafond de crédit (FC)', 'number', true, { min: '0', step: '0.01' })
+          f('category', 'Catégorie (grossiste, détaillant, entreprise…)'),
+          f('creditLimit', `Plafond de crédit (${cs})`, 'number', true, { min: '0', step: '0.01' })
         ]
       },
       {
         title: 'Modifier un plafond de crédit',
-        description: 'Définissez le nouveau plafond autorisé en FC pour un client existant.',
+        description: `Définissez le nouveau plafond autorisé en ${cs}.`,
         endpoint: '/api/entries/customer-credit-limit',
         fields: [
-          f('customerId', 'Client', 'select', true, { options: options.customers }),
-          f('creditLimit', 'Nouveau plafond (FC)', 'number', true, { min: '0', step: '0.01' })
+          f('customerId', t.customer, 'select', true, { options: options.customers }),
+          f('creditLimit', `Nouveau plafond (${cs})`, 'number', true, { min: '0', step: '0.01' })
         ]
       }
     ],
     expenses: [
       {
         title: 'Enregistrer une dépense',
-        description: 'Toutes les dépenses sont enregistrées en FC.',
+        description: `Les dépenses sont enregistrées en ${cs}.`,
         endpoint: '/api/entries/expense',
         fields: [
-          f('category', 'Catégorie (intrants, carburant, maintenance, salaires…)'),
+          f('category', 'Catégorie (achats, carburant, maintenance, salaires…)'),
           f('description', 'Description', 'textarea'),
           f('supplier', 'Fournisseur / bénéficiaire', 'text', false),
-          f('amount', 'Montant (FC)', 'number', true, { min: '0.01', step: '0.01' }),
+          f('amount', `Montant (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
           f('invoiceRef', 'Référence de facture', 'text', false),
           f('spentAt', 'Date', 'date')
         ]
@@ -209,33 +216,33 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     lots: [
       {
-        title: 'Déclarer un lot de production',
+        title: `Déclarer un ${t.lot.toLowerCase()}`,
         description:
-          'Le numéro de lot est généré automatiquement; le stock est transmis au dépôt après validation de réception.',
+          `Le numéro est généré automatiquement ; le stock est transmis (${t.depot.toLowerCase()}) après validation de la réception.`,
         endpoint: '/api/production/lots',
         fields: [
           f('startedAt', 'Date et heure de début', 'datetime-local'),
-          f('lineName', 'Ligne de fabrication'),
-          f('shiftName', 'Quart / shift'),
-          f('productId', 'Format du produit', 'select', true, { options: options.products }),
-          f('quantity', 'Quantité totale fabriquée (conformes + rebuts)', 'number', true, { min: '1' }),
-          f('rejected', 'Rebuts / casse inclus dans le total', 'number', false, { min: '0' }),
-          f('materialId', 'Intrant consommé 1 (facultatif)', 'select', false, {
-            options: [{ value: '', label: 'Aucun intrant' }, ...options.materials]
+          f('lineName', t.line),
+          f('shiftName', 'Quart / poste'),
+          f('productId', t.product, 'select', true, { options: options.products }),
+          f('quantity', 'Quantité totale (conformes + rebuts)', 'number', true, { min: '1' }),
+          f('rejected', 'Rebuts / pertes inclus dans le total', 'number', false, { min: '0' }),
+          f('materialId', `${t.material} consommé 1 (facultatif)`, 'select', false, {
+            options: [{ value: '', label: 'Aucun' }, ...options.materials]
           }),
           f('materialQuantity', 'Quantité consommée 1', 'number', false, {
             min: '0',
             step: '0.001'
           }),
-          f('materialId2', 'Intrant consommé 2 (facultatif)', 'select', false, {
-            options: [{ value: '', label: 'Aucun intrant' }, ...options.materials]
+          f('materialId2', `${t.material} consommé 2 (facultatif)`, 'select', false, {
+            options: [{ value: '', label: 'Aucun' }, ...options.materials]
           }),
           f('materialQuantity2', 'Quantité consommée 2', 'number', false, {
             min: '0',
             step: '0.001'
           }),
-          f('materialId3', 'Intrant consommé 3 (facultatif)', 'select', false, {
-            options: [{ value: '', label: 'Aucun intrant' }, ...options.materials]
+          f('materialId3', `${t.material} consommé 3 (facultatif)`, 'select', false, {
+            options: [{ value: '', label: 'Aucun' }, ...options.materials]
           }),
           f('materialQuantity3', 'Quantité consommée 3', 'number', false, {
             min: '0',
@@ -247,34 +254,64 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     inputs: [
       {
         title: 'Demander un réapprovisionnement',
-        description: 'La demande est transmise au magasin / à la logistique.',
+        description: `La demande est transmise au responsable ${t.depot.toLowerCase()}.`,
         endpoint: '/api/entries/supply-request',
         fields: [
-          f('materialId', 'Intrant', 'select', true, { options: options.materials }),
+          f('materialId', t.material, 'select', true, { options: options.materials }),
           f('quantity', 'Quantité demandée', 'number', true, { min: '0.001', step: '0.001' }),
           f('note', 'Commentaire', 'textarea', false)
         ]
-      },
+      }
+    ],
+    quality: [
       {
-        title: 'Enregistrer un contrôle de qualité',
-        description: 'Saisissez les mesures réelles du contrôle de l’eau.',
-        endpoint: '/api/entries/water-quality',
+        title: `Enregistrer un ${t.qualityCheck.toLowerCase()}`,
+        description: 'Indiquez les paramètres mesurés et, si vous les connaissez, les limites acceptables : le résultat est calculé automatiquement si toutes les mesures ont des limites.',
+        endpoint: '/api/entries/quality-check',
         fields: [
-          f('ph', 'pH', 'number', false, { min: '0', step: '0.01' }),
-          f('conductivity', 'Conductivité', 'number', false, { min: '0', step: '0.01' }),
-          f('bacteriology', 'Résultat bactériologique'),
+          f('subject', 'Objet contrôlé (ex. eau traitée, minerai fosse B, lot de farine)'),
+          f('checkedAt', 'Date et heure', 'datetime-local'),
+          ...qualityParameterSlots.flatMap((slot) => [
+            f(`param${slot}Name`, `Paramètre ${slot}${slot > 1 ? ' (facultatif)' : ''}`, 'text', slot === 1),
+            f(`param${slot}Value`, `Valeur ${slot}`, 'number', slot === 1, { step: 'any' }),
+            f(`param${slot}Unit`, `Unité ${slot}`, 'text', false),
+            f(`param${slot}Min`, `Minimum acceptable ${slot}`, 'number', false, { step: 'any' }),
+            f(`param${slot}Max`, `Maximum acceptable ${slot}`, 'number', false, { step: 'any' })
+          ]),
+          f('result', 'Résultat (si aucune limite saisie)', 'select', false, {
+            options: [
+              { value: 'CONFORMING', label: 'Conforme' },
+              { value: 'NON_CONFORMING', label: 'Non conforme' },
+              { value: 'PENDING', label: 'À évaluer' }
+            ]
+          }),
           f('note', 'Note', 'textarea', false)
-        ]
+        ],
+        payload: (values) => ({
+          subject: values.subject,
+          checkedAt: values.checkedAt ? new Date(String(values.checkedAt)).toISOString() : undefined,
+          parameters: qualityParameterSlots
+            .map((slot) => ({
+              name: String(values[`param${slot}Name`] ?? '').trim(),
+              value: values[`param${slot}Value`] === '' || values[`param${slot}Value`] === undefined ? null : Number(values[`param${slot}Value`]),
+              unit: String(values[`param${slot}Unit`] ?? '').trim() || undefined,
+              min: values[`param${slot}Min`] ? Number(values[`param${slot}Min`]) : undefined,
+              max: values[`param${slot}Max`] ? Number(values[`param${slot}Max`]) : undefined
+            }))
+            .filter((item) => item.name && item.value !== null),
+          ...(values.result ? { result: values.result } : {}),
+          ...(values.note ? { note: values.note } : {})
+        })
       }
     ],
     maintenance: [
       {
-        title: 'Déclarer un arrêt de ligne',
-        description: 'Enregistrez le motif, l’heure de début et de fin de l’arrêt.',
+        title: 'Déclarer un arrêt ou une panne',
+        description: 'Enregistrez l’équipement ou le poste concerné, le motif, l’heure de début et de fin.',
         endpoint: '/api/entries/machine-downtime',
         fields: [
-          f('lineName', 'Ligne de production'),
-          f('reason', 'Motif (panne, électricité, lavage, manque d’intrant…)'),
+          f('lineName', `${t.line} / équipement`),
+          f('reason', 'Motif (panne, électricité, entretien, manque d’intrant…)'),
           f('startedAt', 'Début', 'datetime-local'),
           f('endedAt', 'Fin', 'datetime-local', false),
           f('note', 'Note', 'textarea', false)
@@ -284,12 +321,12 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     'finished-goods': [
       {
         title: 'Réceptionner un approvisionnement fournisseur',
-        description: 'L’entrée augmente le stock réel des matières premières.',
+        description: `L’entrée augmente le stock réel (${t.materials.toLowerCase()}).`,
         endpoint: '/api/entries/material-receipt',
         fields: [
-          f('materialId', 'Matière première', 'select', true, { options: options.materials }),
+          f('materialId', t.material, 'select', true, { options: options.materials }),
           f('quantity', 'Quantité reçue', 'number', true, { min: '0.001', step: '0.001' }),
-          f('unitCostCdf', 'Coût unitaire réel (FC)', 'number', true, { min: '0.01', step: '0.01' }),
+          f('unitCostBase', `Coût unitaire réel (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
           f('supplier', 'Fournisseur'),
           f('reference', 'Bon / facture fournisseur', 'text', false)
         ]
@@ -307,45 +344,46 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
         ]
       },
       {
-        title: 'Planifier un transfert inter-dépôts',
-        description: 'Saisissez le dépôt de départ et le dépôt de destination.',
+        title: 'Planifier un transfert entre sites',
+        description: 'Saisissez le lieu de départ et le lieu de destination.',
         endpoint: '/api/entries/depot-transfer',
         fields: [
-          f('productId', 'Produit', 'select', true, { options: options.products }),
+          f('productId', t.product, 'select', true, { options: options.products }),
           f('quantity', 'Quantité', 'number', true, { min: '1' }),
-          f('fromLocation', 'Dépôt de départ'),
-          f('toLocation', 'Dépôt de destination'),
+          f('fromLocation', 'Lieu de départ'),
+          f('toLocation', 'Lieu de destination'),
           f('plannedAt', 'Date planifiée', 'datetime-local')
         ]
       }
     ],
     orders: [
       {
-        title: 'Saisir une commande client',
-        description:
-          'Pour les bonbonnes de 20 L, choisissez entre l’achat d’une bonbonne pleine et le remplissage de celle apportée par le client. La commande suit le circuit Finance puis Dépôt.',
+        title: `Saisir une commande — ${t.customer.toLowerCase()}`,
+        description: has('consignment')
+          ? `Pour les références avec ${t.container.toLowerCase()}, choisissez entre l’achat avec emballage et le remplissage de celui apporté par le ${t.customer.toLowerCase()}. La commande suit le circuit Finance puis ${t.depot}.`
+          : `La commande suit le circuit Finance puis ${t.depot}.`,
         endpoint: '/api/marketing/preorders',
         fields: [
-          f('customerId', 'Distributeur', 'select', true, { options: [...options.customers, { value: '__WALK_IN__', label: 'Client de passage — achat ou remplissage au comptoir' }] }),
-          f('walkInName', 'Nom du client de passage', 'text', true),
-          f('walkInPhone', 'Téléphone du client', 'tel', true),
-          f('walkInAddress', 'Adresse du client', 'text', true),
+          f('customerId', t.customer, 'select', true, { options: [...options.customers, { value: '__WALK_IN__', label: `${t.customer} de passage — vente au comptoir` }] }),
+          f('walkInName', `Nom du ${t.customer.toLowerCase()} de passage`, 'text', true),
+          f('walkInPhone', 'Téléphone', 'tel', true),
+          f('walkInAddress', 'Adresse', 'text', true),
           f('recipientName', 'Personne destinataire', 'text', false),
           f('recipientPhone', 'Téléphone du destinataire', 'tel', false),
           f('recipientAddress', 'Adresse de livraison / point de distribution', 'text', false),
-          f('productId', 'Produit 1', 'select', true, { options: options.products }),
-          f('quantity', 'Quantité produit 1', 'number', true, { min: '1' }),
-          f('containerMode1', 'Type d’opération — produit 1', 'select', false, { options: [{ value: 'PURCHASE', label: 'Achat d’une bonbonne pleine' }, { value: 'REFILL', label: 'Remplissage du bidon apporté' }] }),
-          f('productId2', 'Produit 2 (facultatif)', 'select', false, { options: options.products }),
-          f('quantity2', 'Quantité produit 2', 'number', false, { min: '1' }),
-          f('containerMode2', 'Type d’opération — produit 2', 'select', false, { options: [{ value: 'PURCHASE', label: 'Achat d’une bonbonne pleine' }, { value: 'REFILL', label: 'Remplissage du bidon apporté' }] }),
-          f('productId3', 'Produit 3 (facultatif)', 'select', false, { options: options.products }),
-          f('quantity3', 'Quantité produit 3', 'number', false, { min: '1' }),
-          f('containerMode3', 'Type d’opération — produit 3', 'select', false, { options: [{ value: 'PURCHASE', label: 'Achat d’une bonbonne pleine' }, { value: 'REFILL', label: 'Remplissage du bidon apporté' }] }),
+          f('productId', `${t.product} 1`, 'select', true, { options: options.products }),
+          f('quantity', 'Quantité 1', 'number', true, { min: '1' }),
+          f('containerMode1', 'Type d’opération — référence 1', 'select', false, { options: containerModes }),
+          f('productId2', `${t.product} 2 (facultatif)`, 'select', false, { options: options.products }),
+          f('quantity2', 'Quantité 2', 'number', false, { min: '1' }),
+          f('containerMode2', 'Type d’opération — référence 2', 'select', false, { options: containerModes }),
+          f('productId3', `${t.product} 3 (facultatif)`, 'select', false, { options: options.products }),
+          f('quantity3', 'Quantité 3', 'number', false, { min: '1' }),
+          f('containerMode3', 'Type d’opération — référence 3', 'select', false, { options: containerModes }),
           f('shippingMode', 'Mode d’expédition', 'select', true, {
             options: [
-              { value: 'DELIVERY', label: 'Livraison par l’usine' },
-              { value: 'PICKUP', label: 'Enlèvement par le client' }
+              { value: 'DELIVERY', label: 'Livraison par l’entreprise' },
+              { value: 'PICKUP', label: `Enlèvement par le ${t.customer.toLowerCase()}` }
             ]
           }),
           f('creditSale', 'Mode de règlement', 'select', true, { options: [{ value: 'false', label: 'Comptant' }, { value: 'true', label: 'À crédit' }] }),
@@ -356,8 +394,8 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     clients: [
       {
-        title: 'Créer une fiche prospect / distributeur',
-        description: 'Ajoutez les coordonnées et la zone de vente du partenaire.',
+        title: `Créer une fiche ${t.customer.toLowerCase()} ou prospect`,
+        description: 'Ajoutez les coordonnées et la zone de vente.',
         endpoint: '/api/marketing/customers',
         fields: [
           f('name', 'Nom'),
@@ -365,27 +403,28 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
           f('email', 'E-mail', 'email', false),
           f('address', 'Adresse', 'text', false),
           f('zone', 'Zone géographique'),
-          f('category', 'Type de commerce'),
-          f('creditLimit', 'Plafond de crédit (FC)', 'number', true, { min: '0', step: '0.01' })
+          f('category', 'Catégorie (grossiste, détaillant, entreprise…)'),
+          f('creditLimit', `Plafond de crédit (${cs})`, 'number', true, { min: '0', step: '0.01' })
         ]
       }
     ],
     pricing: [
       {
         title: 'Créer un tarif spécial',
-        description:
-          'Définissez un prix distinct pour l’achat d’une bonbonne pleine ou le remplissage du bidon apporté par le client. Montants en FC.',
+        description: has('consignment')
+          ? `Définissez un prix par référence et catégorie de ${t.customer.toLowerCase()} ; pour les références consignées, un prix distinct pour l’achat avec emballage ou le remplissage. Montants en ${cs}.`
+          : `Définissez un prix par référence et catégorie de ${t.customer.toLowerCase()}. Montants en ${cs}.`,
         endpoint: '/api/entries/tariff',
         fields: [
-          f('productId', 'Produit', 'select', true, { options: options.products }),
-          f('containerMode', 'Tarif pour', 'select', false, { options: [{ value: 'PURCHASE', label: 'Achat d’une bonbonne pleine' }, { value: 'REFILL', label: 'Remplissage dans le bidon du client' }] }),
-          f('customerType', 'Catégorie exacte du client (ou TOUS)'),
-          f('unitPrice', 'Prix unitaire (FC)', 'number', true, { min: '0.01', step: '0.01' }),
+          f('productId', t.product, 'select', true, { options: options.products }),
+          f('containerMode', 'Tarif pour', 'select', false, { options: containerModes }),
+          f('customerType', `Catégorie exacte du ${t.customer.toLowerCase()} (ou TOUS)`),
+          f('unitPrice', `Prix unitaire (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
           f('validFrom', 'Valide à partir du', 'date'),
           f('validUntil', 'Fin de validité', 'date', false),
-          f('customerId', 'Client spécifique (facultatif)', 'select', false, {
+          f('customerId', `${t.customer} spécifique (facultatif)`, 'select', false, {
             options: [
-              { value: '', label: 'Tous les clients de cette catégorie' },
+              { value: '', label: 'Toute la catégorie' },
               ...options.customers
             ]
           })
@@ -400,23 +439,23 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
           f('zone', 'Zone ciblée', 'text', false),
           f('startsAt', 'Début', 'date'),
           f('endsAt', 'Fin', 'date', false),
-          f('budget', 'Budget (FC)', 'number', false, { min: '0', step: '0.01' }),
+          f('budget', `Budget (${cs})`, 'number', false, { min: '0', step: '0.01' }),
           f('targetQty', 'Volume cible', 'number', false, { min: '0' })
         ]
       }
     ],
     receipts: [
       {
-        title: 'Valider une réception de lot',
+        title: `Valider une réception — ${t.lot.toLowerCase()}`,
         description: options.lots.length
-          ? 'La liste contient les lots terminés déclarés par la Production et pas encore réceptionnés. Confirmez les quantités réellement reçues; le stock fini est crédité automatiquement.'
-          : 'Aucun lot terminé n’est en attente. Le Responsable Production doit d’abord enregistrer un lot pour ce produit; il apparaîtra ensuite ici.',
+          ? `La liste contient les ${t.lots.toLowerCase()} terminés et pas encore réceptionnés. Confirmez les quantités réellement reçues ; le stock est crédité automatiquement.`
+          : `Aucun ${t.lot.toLowerCase()} terminé n’est en attente. L’équipe ${t.operationsTeam.toLowerCase()} doit d’abord l’enregistrer ; il apparaîtra ensuite ici.`,
         endpoint: '/api/depot/receipts',
         fields: [
-          f('lotId', 'Lot à réceptionner', 'select', true, {
+          f('lotId', `${t.lot} à réceptionner`, 'select', true, {
             options: options.lots.length
               ? options.lots
-              : [{ value: '', label: 'Aucun lot terminé à réceptionner' }]
+              : [{ value: '', label: 'Rien à réceptionner' }]
           }),
           f('acceptedQty', 'Quantité acceptée', 'number', true, { min: '0' }),
           f('rejectedQty', 'Quantité rejetée / abîmée', 'number', false, { min: '0' }),
@@ -429,7 +468,7 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
       {
         title: 'Pointer le chargement au quai',
         description:
-          'Sélectionnez le bon pour afficher ses produits, puis saisissez les quantités réellement chargées.',
+          'Sélectionnez le bon pour afficher ses références, puis saisissez les quantités réellement chargées.',
         endpoint: '/api/entries/depot-loading',
         shipments: options.shipments,
         fields: [
@@ -444,33 +483,33 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
       {
         title: 'Enregistrer les retours et la casse',
         description:
-          'Pour un remplissage client, enregistrez ici ses bonbonnes vides réutilisables avant la Production et indiquez la référence CMD dans la note. Les contenants à réformer sont suivis séparément.',
+          `Pour un remplissage, enregistrez ici les ${t.containers.toLowerCase()} vides réutilisables rapportés et indiquez la référence de commande dans la note. Les contenants à réformer sont suivis séparément.`,
         endpoint: '/api/entries/depot-return',
         fields: [
-          f('customerId', 'Client', 'select', true, { options: options.customers }),
-          f('containerProductId', 'Référence de bonbonne 20 L', 'select', true, { options: options.products.filter((item) => /20\s*(?:l|litre)/i.test(item.label)) }),
-          f('reusableQty', 'Bonbonnes réutilisables', 'number', true, { min: '0' }),
-          f('damagedContainerQty', 'Bonbonnes fêlées / cassées', 'number', true, { min: '0' }),
-          f('damagedProductId', 'Produit cassé (si applicable)', 'select', false, {
+          f('customerId', t.customer, 'select', true, { options: options.customers }),
+          f('containerProductId', `Référence (${t.container.toLowerCase()})`, 'select', true, { options: options.products.filter((item) => item.refillable) }),
+          f('reusableQty', `${capitalize(t.containers)} réutilisables`, 'number', true, { min: '0' }),
+          f('damagedContainerQty', `${capitalize(t.containers)} abîmés / cassés`, 'number', true, { min: '0' }),
+          f('damagedProductId', `${t.product} cassé (si applicable)`, 'select', false, {
             options: [{ value: '', label: 'Aucun' }, ...options.products]
           }),
-          f('damagedQty', 'Quantité de produits cassés', 'number', false, { min: '0' }),
+          f('damagedQty', 'Quantité cassée', 'number', false, { min: '0' }),
           f('reference', 'Référence commande CMD / note', 'text', false)
         ]
       }
     ],
     closing: [
       {
-        title: 'Effectuer l’inventaire physique du soir',
+        title: 'Effectuer l’inventaire physique',
         description:
           'Le stock théorique est calculé depuis les mouvements enregistrés dans la base.',
         endpoint: '/api/entries/inventory-count',
         fields: [
           f('kind', 'Type de stock', 'select', true, { options: options.stockKinds }),
-          f('productId', 'Produit fini (si applicable)', 'select', false, {
+          f('productId', `${t.product} (si applicable)`, 'select', false, {
             options: [{ value: '', label: 'Non applicable' }, ...options.products]
           }),
-          f('materialId', 'Intrant (si applicable)', 'select', false, {
+          f('materialId', `${t.material} (si applicable)`, 'select', false, {
             options: [{ value: '', label: 'Non applicable' }, ...options.materials]
           }),
           f('physicalQty', 'Quantité comptée', 'number', true, { min: '0', step: '0.001' }),
@@ -481,19 +520,20 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
     ],
     stock: [
       {
-        title: 'Ajouter une entrée au stock du dépôt',
-        description:
-          'Enregistrez ici les intrants, emballages et fournitures reçus. Les produits finis entrent uniquement par la réception des lots de production.',
+        title: `Ajouter une entrée au stock (${t.depot.toLowerCase()})`,
+        description: has('production')
+          ? `Enregistrez ici les ${t.materials.toLowerCase()} reçus. Les ${t.finishedGoods.toLowerCase()} entrent par la réception des ${t.lots.toLowerCase()}.`
+          : `Enregistrez ici les ${t.materials.toLowerCase()} reçus.`,
         endpoint: '/api/entries/depot-stock-entry',
         fields: [
-          f('materialId', 'Intrant / emballage', 'select', true, {
+          f('materialId', t.material, 'select', true, {
             options: options.materials
           }),
-          f('quantity', 'Quantité entrée au dépôt', 'number', true, {
+          f('quantity', 'Quantité entrée', 'number', true, {
             min: '0.001',
             step: '0.001'
           }),
-          f('unitCostCdf', 'Coût unitaire réel (FC, facultatif)', 'number', false, { min: '0.01', step: '0.01' }),
+          f('unitCostBase', `Coût unitaire réel (${cs}, facultatif)`, 'number', false, { min: '0.01', step: '0.01' }),
           f('location', 'Zone / emplacement', 'text', false),
           f('note', 'Référence / commentaire', 'textarea', false)
         ]
@@ -526,25 +566,31 @@ function getForms(section: string, role: string, options: EntryOptions): EntryFo
 export function EntryForms({
   section,
   appRole,
-  options
+  options,
+  vocabulary,
+  modules,
+  currencySymbol
 }: {
   section: string;
   appRole: string;
   options: EntryOptions;
+  vocabulary: Vocabulary;
+  modules: ModuleKey[];
+  currencySymbol: string;
 }) {
   if (section === 'catalog' && appRole !== 'MANAGER') return null;
-  const forms = getForms(section, appRole, options);
+  const forms = getForms(section, appRole, options, { t: vocabulary, modules, cs: currencySymbol });
   if (!forms.length) return null;
   return (
     <div className='space-y-4'>
       {forms.map((form) => (
-        <EntryFormCard key={form.title} form={form} />
+        <EntryFormCard key={form.title} form={form} currencySymbol={currencySymbol} />
       ))}
     </div>
   );
 }
 
-function EntryFormCard({ form }: { form: EntryForm }) {
+function EntryFormCard({ form, currencySymbol }: { form: EntryForm; currencySymbol: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -579,7 +625,7 @@ function EntryFormCard({ form }: { form: EntryForm }) {
                 'partialAmount',
                 'creditLimit',
                 'unitPrice',
-                'unitCostCdf',
+                'unitCostBase',
                 'countedAmount',
                 'budget'
               ];
@@ -702,7 +748,7 @@ function EntryFormCard({ form }: { form: EntryForm }) {
       if (form.endpoint === '/api/finance/payments') setPaymentReference(makePaymentReference());
       paymentKey.current = null;
       paymentFingerprint.current = null;
-      setMessage('Enregistrement effectué. Les données sont conservées dans la base de données.');
+      setMessage('Enregistrement effectué.');
       router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Enregistrement impossible.');
@@ -797,7 +843,7 @@ function EntryFormCard({ form }: { form: EntryForm }) {
                         .map((option) => (
                           <option key={`${field.name}-${option.value}`} value={option.value}>
                             {isFinanceDecision && option.value === 'AUTHORIZE' && dueAmount > 0
-                              ? `Autoriser avec un solde restant de ${dueAmount.toLocaleString('fr-FR')} FC`
+                              ? `Autoriser avec un solde restant de ${dueAmount.toLocaleString('fr-FR')} ${currencySymbol}`
                               : option.label}
                           </option>
                         ))}
@@ -828,11 +874,11 @@ function EntryFormCard({ form }: { form: EntryForm }) {
                     <p className='text-muted-foreground text-xs'>Le bon reste en attente jusqu’à la décision Finance; cette date est enregistrée comme échéance de traitement.</p>
                   )}
                   {isFinanceDecision && field.name === 'decision' && decisionShipment && (
-                    <p className='text-muted-foreground text-xs sm:col-span-2'>Déjà encaissé : {paidAmount.toLocaleString('fr-FR')} FC · Reste dû : {dueAmount.toLocaleString('fr-FR')} FC · {decisionShipment.creditSale ? 'Vente à crédit' : 'Vente comptant'}.</p>
+                    <p className='text-muted-foreground text-xs sm:col-span-2'>Déjà encaissé : {paidAmount.toLocaleString('fr-FR')} {currencySymbol} · Reste dû : {dueAmount.toLocaleString('fr-FR')} {currencySymbol} · {decisionShipment.creditSale ? 'Vente à crédit' : 'Vente comptant'}.</p>
                   )}
                   {isFinancePayment && field.name === 'amount' && (
                     <div className='space-y-1'>
-                      {selectedPaymentInvoice && <p className='text-muted-foreground text-xs'>Déjà encaissé : {Number(selectedPaymentInvoice.paidAmount ?? 0).toLocaleString('fr-FR')} FC · Solde restant : {Number(selectedPaymentInvoice.dueAmount ?? 0).toLocaleString('fr-FR')} FC.</p>}
+                      {selectedPaymentInvoice && <p className='text-muted-foreground text-xs'>Déjà encaissé : {Number(selectedPaymentInvoice.paidAmount ?? 0).toLocaleString('fr-FR')} {currencySymbol} · Solde restant : {Number(selectedPaymentInvoice.dueAmount ?? 0).toLocaleString('fr-FR')} {currencySymbol}.</p>}
                       <p className='text-muted-foreground text-xs'>Le montant se préremplit avec le solde restant. Vous pouvez le réduire pour enregistrer un acompte.</p>
                       {selectedPaymentInvoice?.previousPaymentAmounts?.includes(Number(paymentAmount)) && paymentAmount !== '' && (
                         <label className='flex items-start gap-2 text-sm'>

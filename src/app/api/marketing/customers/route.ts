@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 const customerInput = z.object({
   name: z.string().trim().min(1).max(160),
@@ -16,6 +15,7 @@ const customerInput = z.object({
 export async function GET() {
   const access = await authorizeApi(['DG', 'MANAGER', 'MARKETING', 'FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const customers = await db.customer.findMany({ where: { active: true }, orderBy: { name: 'asc' }, take: 1000 });
   return NextResponse.json(customers, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -23,6 +23,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await authorizeApi(['MANAGER', 'MARKETING', 'FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = customerInput.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: 'Fiche client invalide.', details: parsed.error.flatten() }, { status: 400 });
   const { creditLimit, ...fields } = parsed.data;

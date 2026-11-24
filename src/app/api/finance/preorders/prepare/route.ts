@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { formatMoney } from '@/lib/organization/catalog';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 const inputSchema = z.object({ preorderId: z.string().min(1) });
 
 export async function POST(request: Request) {
   const access = await authorizeApi(['FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Sélectionnez une commande.' }, { status: 400 });
   const { preorderId: id } = parsed.data;
@@ -27,22 +28,22 @@ export async function POST(request: Request) {
           orderBy: [{ customerId: 'desc' }, { validFrom: 'desc' }]
         });
         if (!tariff) {
-          const operation = item.containerMode === 'REFILL' ? 'remplissage du bidon client' : 'achat d’une bonbonne pleine';
-          missingTariffFor = `${item.product.name} / ${preorder.customer.category}${/20\s*(?:l|litre|litres)/i.test(`${item.product.name} ${item.product.format ?? ''}`) ? ` / ${operation}` : ''}`;
+          const operation = item.containerMode === 'REFILL' ? 'remplissage de l’emballage du client' : 'achat avec emballage';
+          missingTariffFor = `${item.product.name} / ${preorder.customer.category}${item.product.returnableContainer ? ` / ${operation}` : ''}`;
           throw new Error('TARIF_MANQUANT');
         }
         pricedItems.push({ productId: item.productId, containerMode: item.containerMode, orderedQty: item.quantity, unitPrice: tariff.unitPrice });
       }
       const subtotal = pricedItems.reduce((sum, item) => sum.plus(item.unitPrice.mul(item.orderedQty)), new Prisma.Decimal(0));
-      const shipment = await tx.shipment.create({ data: { slipCode: `BS-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, customerId: preorder.customerId, status: 'PENDING_FINANCE', creditSale: preorder.creditSale, createdById: access.user.id, items: { create: pricedItems.map((item) => ({ ...item, currency: 'CDF' })) } } });
-      const invoice = await tx.invoice.create({ data: { invoiceNo: `FAC-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, shipmentId: shipment.id, customerId: preorder.customerId, subtotal, dueAt: preorder.creditSale ? new Date(now.getTime() + 30 * 86400000) : null, createdById: access.user.id, currency: 'CDF' } });
+      const shipment = await tx.shipment.create({ data: { slipCode: `BS-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, customerId: preorder.customerId, status: 'PENDING_FINANCE', creditSale: preorder.creditSale, createdById: access.user.id, items: { create: pricedItems.map((item) => ({ ...item, currency: access.organization.currency })) } } });
+      const invoice = await tx.invoice.create({ data: { invoiceNo: `FAC-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, shipmentId: shipment.id, customerId: preorder.customerId, subtotal, dueAt: preorder.creditSale ? new Date(now.getTime() + 30 * 86400000) : null, createdById: access.user.id, currency: access.organization.currency } });
       await tx.preorder.update({ where: { id }, data: { shipmentId: shipment.id } });
       const previous = await tx.invoice.aggregate({ where: { customerId: preorder.customerId, shipmentId: { not: shipment.id } }, _sum: { subtotal: true, paidAmount: true } });
       const currentOutstanding = (previous._sum.subtotal ?? new Prisma.Decimal(0)).minus(previous._sum.paidAmount ?? new Prisma.Decimal(0));
       const overLimit = preorder.creditSale && currentOutstanding.plus(subtotal).greaterThan(preorder.customer.creditLimit);
       if (overLimit) {
         const managers = await tx.appUser.findMany({ where: { role: 'MANAGER', active: true }, select: { id: true } });
-        for (const manager of managers) await tx.appNotification.create({ data: { userId: manager.id, eventKey: `credit-limit:${shipment.id}:${manager.id}`, title: 'Dérogation de crédit à arbitrer', body: `${preorder.customer.name} dépassera son plafond sur ${shipment.slipCode}. Exposition: ${currentOutstanding.plus(subtotal).toString()} FC.`, href: '/dashboard/manager/approvals' } });
+        for (const manager of managers) await tx.appNotification.create({ data: { userId: manager.id, eventKey: `credit-limit:${shipment.id}:${manager.id}`, title: 'Dérogation de crédit à arbitrer', body: `${preorder.customer.name} dépassera son plafond sur ${shipment.slipCode}. Exposition: ${formatMoney(currentOutstanding.plus(subtotal).toNumber(), access.organization.currency)}.`, href: '/dashboard/manager/approvals' } });
       }
       await tx.auditLog.create({ data: { actorId: access.user.id, action: 'PREORDER_TO_SHIPMENT', entity: 'Shipment', entityId: shipment.id, afterData: { preorderId: id, invoiceId: invoice.id, subtotal: subtotal.toString(), creditSale: preorder.creditSale, overLimit } } });
       return { shipment, invoice, overLimit, currentOutstanding: currentOutstanding.toString(), creditLimit: preorder.customer.creditLimit.toString() };

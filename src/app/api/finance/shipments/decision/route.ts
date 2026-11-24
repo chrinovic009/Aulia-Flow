@@ -2,7 +2,6 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 const schema = z.object({
   shipmentId: z.string().min(1),
@@ -14,6 +13,7 @@ const schema = z.object({
 export async function POST(request: Request) {
   const access = await authorizeApi(['FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Décision Finance invalide.' }, { status: 400 });
   const { shipmentId, decision, scheduledFor, note } = parsed.data;

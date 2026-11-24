@@ -6,7 +6,17 @@ const url = process.env.DATABASE_URL;
 if (!url || !new URL(url).pathname.includes('aulia_role_validation_')) {
   throw new Error('Refusing to run: DATABASE_URL must point to the isolated aulia_role_validation_ database.');
 }
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+// Les données de validation appartiennent à une entreprise dédiée. Chaque connexion
+// déclare cette entreprise (app.organization_id), comme le fait le cloisonnement de l'application.
+const ALL_MODULES = ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams'];
+const setupClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+const validationOrganization = await setupClient.organization.upsert({
+  where: { slug: 'validation-flow' },
+  update: { modules: ALL_MODULES, active: true },
+  create: { name: 'Validation Aulia Flow', slug: 'validation-flow', sector: 'MANUFACTURING', modules: ALL_MODULES }
+});
+await setupClient.$disconnect();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, options: `-c app.organization_id=${validationOrganization.id}` }) });
 const roleNames = ['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'];
 const usernames = Object.fromEntries(roleNames.map((role) => [role, `journey_${role.toLowerCase()}`]));
 const passwords = Object.fromEntries(roleNames.map((role) => [role, `Journey!2026_${role}`]));
@@ -20,7 +30,7 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const passwordHash = (password) => { const salt = randomBytes(16).toString('hex'); return `scrypt$${salt}$${scryptSync(password, salt, 64).toString('hex')}`; };
 
 async function seed() {
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "OperationalClosure", "AppNotification", "AuditLog", "Attendance", "TeamShift", "InventoryCount", "StockMovement", "ConsignmentFlow", "Campaign", "CashClosure", "Expense", "Payment", "Invoice", "ShipmentItem", "PreorderItem", "Preorder", "CreditOverride", "Tariff", "DepotTransfer", "MachineDowntime", "WaterQualityTest", "SupplyRequest", "ProductionConsumption", "ProductionLot", "FleetVehicle", "Material", "Product", "Customer", "AuthSession", "AppInvitation", "AppUser" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "OperationalClosure", "AppNotification", "AuditLog", "Attendance", "TeamShift", "InventoryCount", "StockMovement", "ConsignmentFlow", "Campaign", "CashClosure", "Expense", "Payment", "Invoice", "ShipmentItem", "PreorderItem", "Preorder", "CreditOverride", "Tariff", "DepotTransfer", "MachineDowntime", "QualityCheck", "SupplyRequest", "ProductionConsumption", "ProductionLot", "FleetVehicle", "Material", "Product", "Customer", "AuthSession", "AppInvitation", "AppUser" RESTART IDENTITY CASCADE`);
   const users = {};
   for (const role of roleNames) users[role] = await prisma.appUser.create({ data: {
     username: usernames[role], email: `${usernames[role]}@example.invalid`, fullName: `Validation ${role}`, role,
@@ -28,12 +38,12 @@ async function seed() {
   } });
   const products = {
     bottle: await prisma.product.create({ data: { name: 'Test Eau 1.5L', format: 'Bouteille 1.5 L', unit: 'carton' } }),
-    twenty: await prisma.product.create({ data: { name: 'Test Bonbonne 20L', format: 'Bonbonne 20 L', unit: 'bidon' } })
+    twenty: await prisma.product.create({ data: { name: 'Test Bonbonne 20L', format: 'Bonbonne 20 L', unit: 'bidon', returnableContainer: true } })
   };
   const material = await prisma.material.create({ data: { name: 'Film test', category: 'Emballage', unit: 'rouleau' } });
   await prisma.stockMovement.createMany({ data: [
-    { kind: 'RAW_MATERIAL', materialId: material.id, quantity: 100, unitCostCdf: '10', createdById: users.LOGISTICS.id, reference: 'SEED-RAW' },
-    { kind: 'FINISHED_PRODUCT', productId: products.bottle.id, quantity: 500, unitCostCdf: '1000', createdById: users.LOGISTICS.id, reference: 'SEED-STOCK' }
+    { kind: 'RAW_MATERIAL', materialId: material.id, quantity: 100, unitCostBase: '10', createdById: users.LOGISTICS.id, reference: 'SEED-RAW' },
+    { kind: 'FINISHED_PRODUCT', productId: products.bottle.id, quantity: 500, unitCostBase: '1000', createdById: users.LOGISTICS.id, reference: 'SEED-STOCK' }
   ] });
   const customers = {
     cash: await prisma.customer.create({ data: { name: 'Client comptant test', category: 'Grossiste', creditLimit: 0 } }),
@@ -74,7 +84,7 @@ async function main() {
   };
   const depotEntry = await post('DEPOT', '/api/entries/depot-stock-entry', {
     materialId: data.material.id, quantity: 25,
-    unitCostCdf: '300', location: 'Zone dépôt test', note: 'Entrée initiale test'
+    unitCostBase: '300', location: 'Zone dépôt test', note: 'Entrée initiale test'
   });
   assert(depotEntry.result?.quantity === '25' || Number(depotEntry.result?.quantity) === 25, 'Depot stock addition movement was not created.');
   const depotStock = await prisma.stockMovement.aggregate({ where: { materialId: data.material.id, kind: 'RAW_MATERIAL' }, _sum: { quantity: true } });
@@ -96,7 +106,7 @@ async function main() {
   assert(inbox.some((item) => item.title === 'Lot à réceptionner'), 'Depot did not receive the production transfer notification.');
   await post('DEPOT', '/api/depot/receipts', { lotId, acceptedQty: 18, rejectedQty: 2, location: 'Quai test', visualNote: 'Comptage test' });
   const lot = await prisma.productionLot.findUnique({ where: { id: lotId }, include: { consumptions: true, receipt: true } });
-  assert(lot?.status === 'RECEIVED_BY_DEPOT' && lot.receipt?.acceptedQty === 18 && lot.consumptions[0]?.quantity.toNumber() === 5 && lot.productionCostCdf?.toNumber() === 50, 'Production receipt/intrant cost did not persist as expected.');
+  assert(lot?.status === 'RECEIVED_BY_DEPOT' && lot.receipt?.acceptedQty === 18 && lot.consumptions[0]?.quantity.toNumber() === 5 && lot.productionCostBase?.toNumber() === 50, 'Production receipt/intrant cost did not persist as expected.');
   report.push('1. Production → intrant et coût consommés → notification dépôt → lot compté et stocké OK');
 
   const makeOrder = async (customerId, productId, quantity, creditSale) => post('MARKETING', '/api/marketing/preorders', { customerId, shippingMode: 'PICKUP', creditSale, items: [{ productId, quantity }] });
@@ -125,7 +135,7 @@ async function main() {
   assert(payment.id, 'Cash receipt was not created.');
   await loadShipment(cash.shipment, data.products.bottle.id, 2);
   const cashShipment = await prisma.shipment.findUnique({ where: { id: cash.shipment.id }, include: { invoice: true, preorder: true } });
-  assert(cashShipment?.status === 'DELIVERED' && cashShipment.invoice?.paidAmount.toString() === cashShipment.invoice.subtotal.toString() && cashShipment.preorder?.status === 'DELIVERED' && (await prisma.shipmentItem.findFirst({ where: { shipmentId: cash.shipment.id } }))?.costCdf, 'Cash order did not reach delivered/paid/costed state.');
+  assert(cashShipment?.status === 'DELIVERED' && cashShipment.invoice?.paidAmount.toString() === cashShipment.invoice.subtotal.toString() && cashShipment.preorder?.status === 'DELIVERED' && (await prisma.shipmentItem.findFirst({ where: { shipmentId: cash.shipment.id } }))?.costBase, 'Cash order did not reach delivered/paid/costed state.');
   report.push('2. Commande comptant → facture → paiement idempotent → autorisation → sortie stock et départ OK');
 
   // Workflow 3a: credit within limit approved by Finance.
@@ -147,7 +157,7 @@ async function main() {
   await prisma.consignmentFlow.create({ data: { customerId: data.customers.cash.id, containerProductId: data.products.twenty.id, quantity: -85, condition: 'REUSABLE', reference: 'TEST-CIRCULATION-OPENING', recordedById: data.users.DEPOT.id } });
   await post('DEPOT', '/api/entries/depot-return', { customerId: data.customers.cash.id, containerProductId: data.products.twenty.id, reusableQty: 80, damagedContainerQty: 5, reference: 'TEST-VIDES-80-5' });
   const twentyLot = await post('PRODUCTION', '/api/production/lots', { productId: data.products.twenty.id, lineName: 'Ligne 20L test', shiftName: 'Jour', quantity: 80, rejected: 0, startedAt: new Date().toISOString(), consumptions: [{ materialId: data.material.id, quantity: 80 }] });
-  assert((await prisma.productionLot.findUnique({ where: { id: twentyLot.id } }))?.productionCostCdf?.toNumber() === 800, '20L production cost is missing.');
+  assert((await prisma.productionLot.findUnique({ where: { id: twentyLot.id } }))?.productionCostBase?.toNumber() === 800, '20L production cost is missing.');
   await post('DEPOT', '/api/depot/receipts', { lotId: twentyLot.id, acceptedQty: 80, rejectedQty: 0, location: 'Quai 20L test' });
   const waterOrder = await makeOrder(data.customers.cash.id, data.products.twenty.id, 2, false);
   const water = await prepare(waterOrder.id);

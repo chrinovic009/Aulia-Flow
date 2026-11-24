@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 const preorderInput = z.object({
   customerId: z.string().min(1).optional(),
@@ -34,6 +33,7 @@ const preorderInput = z.object({
 export async function GET() {
   const access = await authorizeApi(['DG', 'MARKETING', 'FINANCE', 'MANAGER', 'LOGISTICS', 'PRODUCTION']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const orders = await db.preorder.findMany({ include: { customer: true, items: { include: { product: true } } }, orderBy: { requestedAt: 'desc' }, take: 1000 });
   return NextResponse.json(orders, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -41,19 +41,21 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await authorizeApi(['MARKETING']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = preorderInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Commande invalide.', details: parsed.error.flatten() }, { status: 400 });
   const input = parsed.data;
   try {
     const customer = input.customerId ? await db.customer.findFirst({ where: { id: input.customerId, active: true } }) : null;
-    if (input.customerId && !customer) return NextResponse.json({ error: 'Le distributeur est introuvable ou archivé.' }, { status: 404 });
-    const products = await db.product.findMany({ where: { id: { in: input.items.map((item) => item.productId) }, active: true }, select: { id: true, name: true, format: true } });
+    if (input.customerId && !customer) return NextResponse.json({ error: 'Le client est introuvable ou archivé.' }, { status: 404 });
+    const products = await db.product.findMany({ where: { id: { in: input.items.map((item) => item.productId) }, active: true }, select: { id: true, name: true, format: true, returnableContainer: true } });
     if (new Set(products.map((product) => product.id)).size !== new Set(input.items.map((item) => item.productId)).size) {
       return NextResponse.json({ error: 'Un produit de la commande est introuvable ou archivé.' }, { status: 400 });
     }
     const productById = new Map(products.map((product) => [product.id, product]));
-    const invalidRefill = input.items.some((item) => item.containerMode === 'REFILL' && !/20\s*(?:l|litre|litres)/i.test(`${productById.get(item.productId)?.name ?? ''} ${productById.get(item.productId)?.format ?? ''}`));
-    if (invalidRefill) return NextResponse.json({ error: 'Le remplissage dans le contenant du client est réservé aux références de 20 L.' }, { status: 400 });
+    const consignment = access.organization.modules.includes('consignment');
+    const invalidRefill = input.items.some((item) => item.containerMode === 'REFILL' && !(consignment && productById.get(item.productId)?.returnableContainer));
+    if (invalidRefill) return NextResponse.json({ error: 'Le remplissage dans l’emballage du client est réservé aux références consignées.' }, { status: 400 });
     const orderCode = `CMD-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`;
     const order = await db.$transaction(async (tx) => {
       const orderCustomer = customer ?? await tx.customer.create({ data: {

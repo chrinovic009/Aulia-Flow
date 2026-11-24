@@ -7,7 +7,17 @@ if (!url || !new URL(url).pathname.includes('aulia_role_validation_')) {
   throw new Error('This validation script only runs against an isolated role-validation database.');
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+// Les données de validation appartiennent à une entreprise dédiée. Chaque connexion
+// déclare cette entreprise (app.organization_id), comme le fait le cloisonnement de l'application.
+const ALL_MODULES = ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams'];
+const setupClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+const validationOrganization = await setupClient.organization.upsert({
+  where: { slug: 'validation-flow' },
+  update: { modules: ALL_MODULES, active: true },
+  create: { name: 'Validation Aulia Flow', slug: 'validation-flow', sector: 'MANUFACTURING', modules: ALL_MODULES }
+});
+await setupClient.$disconnect();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, options: `-c app.organization_id=${validationOrganization.id}` }) });
 const roles = ['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'];
 const usernames = Object.fromEntries(roles.map((role) => [role, `validation_${role.toLowerCase()}`]));
 const passwords = Object.fromEntries(roles.map((role) => [role, `Validation!2026_${role}`]));

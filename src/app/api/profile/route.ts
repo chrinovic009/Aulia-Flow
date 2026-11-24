@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
+import { rootDb } from '@/lib/db';
 import { z } from 'zod';
-import { db } from '@/lib/db';
 import { APP_ROLES, authorizeApi, hashPassword, verifyPassword } from '@/lib/auth/app-access';
 
 const profileSchema = z.object({
@@ -14,6 +14,7 @@ const profileSchema = z.object({
 export async function PATCH(request: Request) {
   const access = await authorizeApi(APP_ROLES);
   if ('response' in access) return access.response;
+  const { db } = access;
   const user = access.user;
   const parsed = profileSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Nom, adresse e-mail ou mot de passe invalide.' }, { status: 400 });
@@ -32,7 +33,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Le mot de passe actuel est incorrect.' }, { status: 403 });
   }
 
-  const duplicateEmail = await db.appUser.findFirst({ where: { email, NOT: { id: user.id } }, select: { id: true } });
+  const duplicateEmail = await rootDb.appUser.findFirst({ where: { email, NOT: { id: user.id } }, select: { id: true } });
   if (duplicateEmail) return NextResponse.json({ error: 'Cette adresse e-mail est déjà utilisée.' }, { status: 409 });
 
   try {

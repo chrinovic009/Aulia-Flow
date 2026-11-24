@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { rootDb as db } from '@/lib/db';
 import { SESSION_COOKIE, tokenHash } from '@/lib/auth/app-access';
 export async function POST() {
   const jar = await cookies();

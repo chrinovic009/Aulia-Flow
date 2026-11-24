@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db, isTransientConnectionError, withDatabaseConnectionRetry } from '@/lib/db';
+import { isTransientConnectionError, withDatabaseConnectionRetry } from '@/lib/db';
 
 const paymentInput = z.object({
   invoiceId: z.string().min(1).optional(),
   shipmentId: z.string().min(1).optional(),
   customerId: z.string().min(1),
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Saisissez un montant en FC avec au maximum deux décimales.'),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Saisissez un montant avec au maximum deux décimales.'),
   mode: z.enum(['CASH', 'BANK_TRANSFER', 'MPESA', 'ORANGE_MONEY', 'AIRTEL_MONEY']),
   confirmRepeatedAmount: z.boolean().optional(),
   reference: z.string().trim().max(120).optional()
@@ -28,6 +28,7 @@ function matchesPayment(payment: { customerId: string; invoiceId: string | null;
 export async function GET() {
   const access = await authorizeApi(['DG', 'FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const payments = await db.payment.findMany({ include: { customer: true, invoice: true, shipment: true }, orderBy: { receivedAt: 'desc' }, take: 1000 });
   return NextResponse.json(payments, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -35,6 +36,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await authorizeApi(['FINANCE']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const parsed = paymentInput.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Vérifiez le client, la facture ou le bon, le montant et le mode de paiement.', details: parsed.error.flatten() }, { status: 400 });
   const requestKey = request.headers.get('Idempotency-Key');

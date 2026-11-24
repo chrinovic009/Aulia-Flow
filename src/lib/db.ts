@@ -7,9 +7,9 @@ const CLIENT_CONFIG_VERSION = 'aulia-pg-pool-20261024-v4';
 const requiredDelegates = ['productionTarget', 'fleetVehicle', 'depotTransfer', 'campaign'] as const;
 const requiredModelFields = {
   Material: ['category'],
-  ProductionLot: ['productionCostCdf', 'unitCostCdf'],
-  ShipmentItem: ['costCdf'],
-  StockMovement: ['unitCostCdf'],
+  ProductionLot: ['productionCostBase', 'unitCostBase'],
+  ShipmentItem: ['costBase'],
+  StockMovement: ['unitCostBase'],
   Preorder: ['recipientName', 'recipientAddress', 'recipientPhone']
 } as const;
 type RuntimeModelMetadata = { _runtimeDataModel?: { models?: Record<string, { fields?: { name: string }[] }> } };
@@ -74,11 +74,15 @@ export { withDatabaseConnectionRetry };
 
 // Prisma generation can happen while Next.js is running. In development, HMR
 // may otherwise reuse a global client created from the previous schema.
-export const db = globalForPrisma.prismaConfigVersion === CLIENT_CONFIG_VERSION && hasCurrentSchema(globalForPrisma.prisma)
+/**
+ * Client sans cloisonnement. Réservé à l'authentification et à la plateforme
+ * AULIA ; tout le reste passe par `tenantDb(organizationId)` (src/lib/tenant-db.ts).
+ */
+export const rootDb = globalForPrisma.prismaConfigVersion === CLIENT_CONFIG_VERSION && hasCurrentSchema(globalForPrisma.prisma)
   ? globalForPrisma.prisma
   : createPrismaClient();
 
 if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = db;
+  globalForPrisma.prisma = rootDb;
   globalForPrisma.prismaConfigVersion = CLIENT_CONFIG_VERSION;
 }

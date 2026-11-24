@@ -16,16 +16,9 @@ interface TeamUser {
   createdAt: string;
 }
 
-const roles: { value: AppRole; label: string }[] = [
-  { value: 'MANAGER', label: 'Manager' },
-  { value: 'FINANCE', label: 'Finance' },
-  { value: 'LOGISTICS', label: 'Logistique' },
-  { value: 'PRODUCTION', label: 'Production' },
-  { value: 'MARKETING', label: 'Marketing' },
-  { value: 'DEPOT', label: 'Responsable dépôt' }
-];
+export type RoleOption = { value: AppRole; label: string };
 
-export function TeamAccessManager({ appRole }: { appRole: 'DG' | 'MANAGER' }) {
+export function TeamAccessManager({ appRole, roles }: { appRole: 'DG' | 'MANAGER'; roles: RoleOption[] }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [temporaryPin, setTemporaryPin] = useState('');

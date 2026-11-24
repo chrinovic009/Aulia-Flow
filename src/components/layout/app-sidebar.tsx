@@ -25,39 +25,21 @@ import {
   SidebarRail
 } from '@/components/ui/sidebar';
 import { UserAvatarProfile } from '@/components/user-avatar-profile';
-import { depotNavGroups, financeNavGroups, logisticsNavGroups, managerNavGroups, marketingNavGroups, navGroups, productionNavGroups } from '@/config/nav-config';
+import type { NavGroup } from '@/types';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { useFilteredNavGroups } from '@/hooks/use-nav';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import * as React from 'react';
 import { Icons } from '../icons';
 import { OrgSwitcher } from '../org-switcher';
 
-export default function AppSidebar({ user }: { user: { fullName: string; email: string; role: string } }) {
+export type SidebarWorkspace = { organizationName: string; subtitle: string; profilePath: string; notificationsPath: string };
+
+export default function AppSidebar({ user, navGroups, workspace }: { user: { fullName: string; email: string; role: string }; navGroups: NavGroup[]; workspace: SidebarWorkspace }) {
   const pathname = usePathname();
   const { isOpen } = useMediaQuery();
   const router = useRouter();
-  const isManagerSection = pathname.startsWith('/dashboard/manager');
-  const isFinanceTeamSection = pathname.startsWith('/dashboard/finance-team');
-  const isProductionTeamSection = pathname.startsWith('/dashboard/atelier');
-  const isMarketingTeamSection = pathname.startsWith('/dashboard/marketing-team');
-  const isLogisticsTeamSection = pathname.startsWith('/dashboard/logistics-team');
-  const isDepotTeamSection = pathname.startsWith('/dashboard/depot-team');
-  const currentNavGroups = isDepotTeamSection
-    ? depotNavGroups
-    : isManagerSection
-    ? managerNavGroups
-    : isFinanceTeamSection
-      ? financeNavGroups
-      : isProductionTeamSection
-        ? productionNavGroups
-        : isMarketingTeamSection
-          ? marketingNavGroups
-          : isLogisticsTeamSection
-            ? logisticsNavGroups
-            : navGroups;
-  const filteredGroups = useFilteredNavGroups(currentNavGroups);
+  const filteredGroups = navGroups;
 
   React.useEffect(() => {
     // Side effects based on sidebar state changes
@@ -66,7 +48,7 @@ export default function AppSidebar({ user }: { user: { fullName: string; email: 
   return (
     <Sidebar collapsible='icon'>
       <SidebarHeader className='group-data-[collapsible=icon]:pt-4'>
-        <OrgSwitcher />
+        <OrgSwitcher name={workspace.organizationName} subtitle={workspace.subtitle} />
       </SidebarHeader>
       <SidebarContent className='overflow-x-hidden'>
         {filteredGroups.map((group) => (
@@ -157,11 +139,11 @@ export default function AppSidebar({ user }: { user: { fullName: string; email: 
                 <DropdownMenuSeparator />
 
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => router.push(isDepotTeamSection ? '/dashboard/depot-team/profile' : isManagerSection ? '/dashboard/manager/profile' : isFinanceTeamSection ? '/dashboard/finance-team/profile' : isProductionTeamSection ? '/dashboard/atelier/profile' : isMarketingTeamSection ? '/dashboard/marketing-team/profile' : isLogisticsTeamSection ? '/dashboard/logistics-team/profile' : '/dashboard/profile')}>
+                  <DropdownMenuItem onClick={() => router.push(workspace.profilePath)}>
                     <Icons.account className='mr-2 h-4 w-4' />
-                    Profile
+                    Profil
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push(isDepotTeamSection ? '/dashboard/depot-team/notifications' : isManagerSection ? '/dashboard/manager/notifications' : isFinanceTeamSection ? '/dashboard/finance-team/notifications' : isProductionTeamSection ? '/dashboard/atelier/notifications' : isMarketingTeamSection ? '/dashboard/marketing-team/notifications' : isLogisticsTeamSection ? '/dashboard/logistics-team/notifications' : '/dashboard/notifications')}>
+                  <DropdownMenuItem onClick={() => router.push(workspace.notificationsPath)}>
                     <Icons.notification className='mr-2 h-4 w-4' />
                     Notifications
                   </DropdownMenuItem>
@@ -170,7 +152,7 @@ export default function AppSidebar({ user }: { user: { fullName: string; email: 
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={async () => { await fetch('/api/auth/sign-out', { method: 'POST' }); router.push('/auth/sign-in'); router.refresh(); }}>
                     <Icons.logout aria-hidden className='mr-2 h-4 w-4' />
-                    Sign out
+                    Se déconnecter
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>

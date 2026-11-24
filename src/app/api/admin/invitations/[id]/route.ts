@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { db } from '@/lib/db';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
+import type { TenantDb } from '@/lib/tenant-db';
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -10,7 +11,7 @@ const updateSchema = z.object({
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-async function findManageableUser(id: string, actor: { id: string; role: string }) {
+async function findManageableUser(db: TenantDb, id: string, actor: { id: string; role: string }) {
   if (id === actor.id) return null;
   const where =
     actor.role === 'DG' ? { id, role: 'MANAGER' as const } : { id, role: { not: 'DG' as const } };
@@ -20,18 +21,19 @@ async function findManageableUser(id: string, actor: { id: string; role: string 
 export async function PATCH(request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['DG', 'MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: 'Nom ou adresse e-mail invalide.' }, { status: 400 });
 
-  const user = await findManageableUser(id, access.user);
+  const user = await findManageableUser(db, id, access.user);
   if (!user)
     return NextResponse.json(
       { error: 'Utilisateur introuvable ou modification non autorisée.' },
       { status: 404 }
     );
-  const duplicate = await db.appUser.findFirst({
+  const duplicate = await rootDb.appUser.findFirst({
     where: { email: parsed.data.email, id: { not: id } },
     select: { id: true }
   });
@@ -70,8 +72,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 export async function DELETE(_request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['DG', 'MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
-  const user = await findManageableUser(id, access.user);
+  const user = await findManageableUser(db, id, access.user);
   if (!user)
     return NextResponse.json(
       { error: 'Utilisateur introuvable ou suppression non autorisée.' },

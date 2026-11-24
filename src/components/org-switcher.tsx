@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { useSidebar } from '@/components/ui/sidebar';
 
-export function OrgSwitcher() {
+export function OrgSwitcher({ name, subtitle }: { name: string; subtitle: string }) {
   const { state, isMobile } = useSidebar();
   const showLabel = isMobile || state !== 'collapsed';
   return (
@@ -19,8 +19,8 @@ export function OrgSwitcher() {
         />
       </div>
       <div className={showLabel ? 'grid min-w-0 text-sm leading-tight' : 'hidden'}>
-        <span className='truncate font-semibold'>Aulia Flow</span>
-        <span className='text-muted-foreground truncate text-xs'>Pilotage usine</span>
+        <span className='truncate font-semibold'>{name}</span>
+        <span className='text-muted-foreground truncate text-xs'>{subtitle}</span>
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 import { materialInput } from '../schema';
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -8,6 +7,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function PUT(request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const parsed = materialInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Les informations de la référence sont invalides.' }, { status: 400 });
@@ -26,6 +26,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 export async function DELETE(_request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const before = await db.material.findUnique({ where: { id } });
   if (!before) return NextResponse.json({ error: 'Référence introuvable.' }, { status: 404 });

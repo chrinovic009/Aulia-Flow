@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { authorizeApi, APP_ROLES } from '@/lib/auth/app-access';
-import { db } from '@/lib/db';
 
 type RouteContext = { params: Promise<{ id: string }> };
 const productUpdate = z.object({
@@ -9,6 +8,7 @@ const productUpdate = z.object({
   format: z.string().trim().min(1).max(80).optional(),
   unit: z.string().trim().min(1).max(30).optional(),
   litersPerUnit: z.number().positive().max(1_000_000).nullable().optional(),
+  returnableContainer: z.boolean().optional(),
   minimumStock: z.number().int().min(0).optional(),
   active: z.boolean().optional()
 }).strict();
@@ -16,6 +16,7 @@ const productUpdate = z.object({
 export async function GET(_request: Request, { params }: RouteContext) {
   const access = await authorizeApi(APP_ROLES);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const product = await db.product.findUnique({ where: { id } });
   return product ? NextResponse.json(product, { headers: { 'Cache-Control': 'no-store' } }) : NextResponse.json({ error: 'Produit introuvable.' }, { status: 404 });
@@ -24,6 +25,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 export async function PUT(request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const parsed = productUpdate.safeParse(await request.json());
   if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) return NextResponse.json({ error: 'Modification produit invalide.' }, { status: 400 });
@@ -41,6 +43,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
 export async function DELETE(_request: Request, { params }: RouteContext) {
   const access = await authorizeApi(['MANAGER']);
   if ('response' in access) return access.response;
+  const { db } = access;
   const { id } = await params;
   const product = await db.product.update({ where: { id }, data: { active: false } }).catch(() => null);
   if (!product) return NextResponse.json({ error: 'Produit introuvable.' }, { status: 404 });

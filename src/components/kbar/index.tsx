@@ -1,30 +1,15 @@
 'use client';
-import { depotNavGroups, financeNavGroups, logisticsNavGroups, managerNavGroups, marketingNavGroups, navGroups, productionNavGroups } from '@/config/nav-config';
+import type { NavGroup } from '@/types';
 import { KBarAnimator, KBarPortal, KBarPositioner, KBarProvider, KBarSearch } from 'kbar';
 import { Kbd } from '@/components/ui/kbd';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import RenderResults from './render-result';
 import useThemeSwitching from './use-theme-switching';
-import { useFilteredNavGroups } from '@/hooks/use-nav';
 
-export default function KBar({ children }: { children: React.ReactNode }) {
+export default function KBar({ children, navGroups }: { children: React.ReactNode; navGroups: NavGroup[] }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const currentNavGroups = pathname.startsWith('/dashboard/depot-team')
-    ? depotNavGroups
-    : pathname.startsWith('/dashboard/manager')
-    ? managerNavGroups
-    : pathname.startsWith('/dashboard/finance-team')
-      ? financeNavGroups
-      : pathname.startsWith('/dashboard/atelier')
-        ? productionNavGroups
-        : pathname.startsWith('/dashboard/marketing-team')
-          ? marketingNavGroups
-          : pathname.startsWith('/dashboard/logistics-team')
-            ? logisticsNavGroups
-            : navGroups;
-  const filteredGroups = useFilteredNavGroups(currentNavGroups);
+  const filteredGroups = navGroups;
 
   // These action are for the navigation
   const actions = useMemo(() => {
@@ -45,7 +30,7 @@ export default function KBar({ children }: { children: React.ReactNode }) {
               shortcut: navItem.shortcut,
               keywords: navItem.title.toLowerCase(),
               section: 'Navigation',
-              subtitle: `Go to ${navItem.title}`,
+              subtitle: `Ouvrir ${navItem.title}`,
               perform: () => navigateTo(navItem.url)
             }
           : null;
@@ -90,13 +75,13 @@ const KBarComponent = ({ children }: { children: React.ReactNode }) => {
             <div className='text-muted-foreground flex items-center gap-3 border-t px-3 py-2 text-xs'>
               <span className='flex items-center gap-1'>
                 <Kbd>↑</Kbd>
-                <Kbd>↓</Kbd> navigate
+                <Kbd>↓</Kbd> naviguer
               </span>
               <span className='flex items-center gap-1'>
-                <Kbd>↵</Kbd> open
+                <Kbd>↵</Kbd> ouvrir
               </span>
               <span className='flex items-center gap-1'>
-                <Kbd>esc</Kbd> close
+                <Kbd>esc</Kbd> fermer
               </span>
             </div>
           </KBarAnimator>
