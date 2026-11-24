@@ -9,10 +9,16 @@ import {
   TableRow
 } from '@/components/ui/table';
 import { requireAppRole, type AppRole } from '@/lib/auth/app-access';
-import { db, withDatabaseReadRetry } from '@/lib/db';
+import { withDatabaseReadRetry } from '@/lib/db';
+import type { TenantDb } from '@/lib/tenant-db';
+import { capitalize, CURRENCIES, formatMoney, type ModuleKey, type OrganizationProfile, type Vocabulary } from '@/lib/organization/catalog';
 import { CatalogManager } from './catalog-manager';
 import { EntryForms } from './entry-forms';
 import { SupplyRequestsPanel, type SupplyRequestRow } from './supply-requests-panel';
+import Link from 'next/link';
+import { insightsForRole, type Insight, type Role } from '@/lib/intelligence/engine';
+import { buildIntelligenceReport } from '@/lib/intelligence/load';
+import { InsightList } from '@/features/intelligence/components/intelligence-view';
 
 type Section = { title: string; headers: string[]; rows: string[][] };
 type Metric = { label: string; value: string; detail: string };
@@ -51,40 +57,40 @@ type SectionKey =
   | 'loading'
   | 'closing';
 
-const titles: Record<SectionKey, string> = {
+const sectionTitle = (section: SectionKey, t: Vocabulary): string => ({
   overview: 'Cockpit global',
-  production: 'Production & rendement',
-  logistics: 'Logistique & expéditions',
+  production: `${t.operations} & rendement`,
+  logistics: 'Stocks & expéditions',
   finance: 'Trésorerie & créances',
   commercial: 'Commercial & réseau',
   operations: 'Pilotage opérationnel',
   approvals: 'Approbations & bons de sortie',
-  stock: 'Stocks & entrepôt',
-  catalog: 'Références usine',
+  stock: `Stocks & ${t.depot.toLowerCase()}`,
+  catalog: 'Catalogue & références',
   teams: 'Équipes & présences',
-  lots: 'Lots de production',
-  inputs: 'Intrants & matières premières',
+  lots: capitalize(t.lots),
+  inputs: capitalize(t.materials),
   quality: 'Rebuts, pertes & qualité',
-  maintenance: 'Arrêts de ligne & maintenance',
+  maintenance: 'Arrêts & maintenance',
   performance: 'Rendement & objectifs du jour',
   cash: 'Caisses & encaissements',
   sales: 'Ventes & bons de sortie',
-  receivables: 'Créances & comptes clients',
-  expenses: 'Dépenses & intrants usine',
+  receivables: `Créances & comptes ${t.customers.toLowerCase()}`,
+  expenses: 'Dépenses & achats',
   reports: 'Bilan & rapports financiers',
   orders: 'Saisie & commandes',
-  clients: 'Réseau de distribution & clients',
+  clients: `${capitalize(t.customers)} & réseau de distribution`,
   pricing: 'Tarification & offres',
   zones: 'Zones de vente & couverture',
   analytics: 'Analyses commerciales & tendances',
-  'finished-goods': 'Stock produits finis',
+  'finished-goods': capitalize(t.finishedGoods),
   dispatch: 'Bons de sortie & expéditions',
-  returns: 'Consignes & retours',
+  returns: `${capitalize(t.containers)} & retours`,
   inventory: 'Mouvements & inventaires',
-  receipts: 'Réception usine & entrées en stock',
+  receipts: `Réception & entrées en stock`,
   loading: 'Chargement & contrôle au quai',
-  closing: 'Inventaire de fin de shift'
-};
+  closing: 'Inventaire de fin de poste'
+})[section];
 
 const fmtInt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
 const fmtLiters = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(n)} L`;
@@ -120,8 +126,6 @@ const volumeDetail = (volume: ReturnType<typeof deliveredVolume>) => volume.unco
 const volumeLabel = (volume: ReturnType<typeof deliveredVolume>) => volume.unconfiguredUnits
   ? `${fmtLiters(volume.liters)} · incomplet`
   : fmtLiters(volume.liters);
-const fmtMoney = (n: number) =>
-  `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n)} FC`;
 const dateLabel = (date: Date | null | undefined) =>
   date
     ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(date)
@@ -135,20 +139,74 @@ const shipmentStatusLabel = (status: string) => ({
   REJECTED: 'Rejeté',
   CANCELLED: 'Annulé'
 }[status] ?? status);
-const orderLineLabel = (line: { product: { name: string; format?: string }; quantity?: number; orderedQty?: number; containerMode?: string }) => {
+const orderLineLabel = (line: { product: { name: string; format?: string; returnableContainer?: boolean }; quantity?: number; orderedQty?: number; containerMode?: string }) => {
   const quantity = line.quantity ?? line.orderedQty ?? 0;
-  const is20L = /20\s*(?:l|litre|litres)/i.test(`${line.product.name} ${line.product.format ?? ''}`);
-  const operation = is20L
-    ? line.containerMode === 'REFILL' ? 'remplissage bidon client' : 'achat bonbonne pleine'
+  const operation = line.product.returnableContainer
+    ? line.containerMode === 'REFILL' ? 'remplissage de l’emballage du client' : 'achat avec emballage'
     : '';
   return `${line.product.name}: ${fmtInt(quantity)}${operation ? ` (${operation})` : ''}`;
 };
+const returnConditionLabel = (condition: string) => ({
+  REUSABLE: 'Réutilisable',
+  DAMAGED: 'Endommagé',
+  NON_CONFORMING: 'Non conforme'
+}[condition] ?? condition);
+const stockKindLabel = (kind: string, t: Vocabulary) => ({
+  FINISHED_PRODUCT: t.product,
+  RAW_MATERIAL: t.material,
+  RETURNABLE_CONTAINER: t.container
+}[kind] ?? kind);
+const paymentModeLabel = (mode: string) => ({
+  CASH: 'Espèces',
+  BANK_TRANSFER: 'Virement',
+  MPESA: 'M-Pesa',
+  ORANGE_MONEY: 'Orange Money',
+  AIRTEL_MONEY: 'Airtel Money',
+  CREDIT: 'Crédit'
+}[mode] ?? mode);
+const qualityResultLabel = (result: string) => ({
+  PENDING: 'À évaluer',
+  CONFORMING: 'Conforme',
+  NON_CONFORMING: 'Non conforme'
+}[result] ?? result);
+function formatQualityParameters(parameters: unknown): string {
+  if (!Array.isArray(parameters) || parameters.length === 0) return '—';
+  return parameters
+    .map((entry) => {
+      const item = (entry ?? {}) as { name?: unknown; value?: unknown; unit?: unknown };
+      const unit = typeof item.unit === 'string' && item.unit ? ` ${item.unit}` : '';
+      return `${String(item.name ?? '?')} : ${String(item.value ?? '—')}${unit}`;
+    })
+    .join(' · ');
+}
 const metric = (label: string, value: string, detail: string): Metric => ({ label, value, detail });
 const table = (title: string, headers: string[], rows: string[][]): Section => ({
   title,
   headers,
   rows
 });
+
+/**
+ * Les volumes en litres n'ont de sens que si l'entreprise a renseigné le volume
+ * de ses articles (eau, boissons, carburant…). Sinon, on retire ces indicateurs
+ * plutôt que d'afficher des valeurs incomplètes.
+ */
+function withoutVolume(data: DashboardData): DashboardData {
+  const isVolume = (label: string) => /volume/i.test(label);
+  return {
+    metrics: data.metrics.filter((item) => !isVolume(item.label)),
+    sections: data.sections
+      .filter((section) => !isVolume(section.title))
+      .map((section) => {
+        const keep = section.headers.map((header) => !isVolume(header));
+        return {
+          ...section,
+          headers: section.headers.filter((_, index) => keep[index]),
+          rows: section.rows.map((row) => row.filter((_, index) => keep[index]))
+        };
+      })
+  };
+}
 
 async function settleReadQueries<T extends readonly unknown[]>(
   queries: { [Index in keyof T]: Promise<T[Index]> }
@@ -159,7 +217,17 @@ async function settleReadQueries<T extends readonly unknown[]>(
   return results.map((result) => (result as PromiseFulfilledResult<unknown>).value) as unknown as T;
 }
 
-async function loadData(role: AppRole, section: SectionKey): Promise<DashboardData> {
+type LoadContext = {
+  db: TenantDb;
+  t: Vocabulary;
+  modules: ModuleKey[];
+  fmtMoney: (n: number) => string;
+  currencySymbol: string;
+};
+
+async function loadData(ctx: LoadContext, role: AppRole, section: SectionKey): Promise<DashboardData> {
+  const { db, t, modules, fmtMoney, currencySymbol } = ctx;
+  const has = (key: ModuleKey) => modules.includes(key);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today);
@@ -209,9 +277,9 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
     const valuedStock = stockRows.reduce((sum, row) => sum + Math.max(0, row.qty) * (row.price ?? 0), 0);
     const unpriced = stockRows.filter((row) => row.qty > 0 && row.price === undefined).length;
     const closedSummary = lastClosure?.summary && typeof lastClosure.summary === 'object' ? lastClosure.summary as Record<string, unknown> : null;
-    const dailyCostKnown = deliveredToday.length > 0 && deliveredToday.every((shipment) => shipment.invoice && shipment.items.every((item) => item.costCdf !== null));
+    const dailyCostKnown = deliveredToday.length > 0 && deliveredToday.every((shipment) => shipment.invoice && shipment.items.every((item) => item.costBase !== null));
     const dailyRevenue = deliveredToday.reduce((sum, shipment) => sum + (shipment.invoice?.subtotal.toNumber() ?? 0), 0);
-    const dailyCost = deliveredToday.reduce((sum, shipment) => sum + shipment.items.reduce((itemSum, item) => itemSum + (item.costCdf?.toNumber() ?? 0), 0), 0);
+    const dailyCost = deliveredToday.reduce((sum, shipment) => sum + shipment.items.reduce((itemSum, item) => itemSum + (item.costBase?.toNumber() ?? 0), 0), 0);
     const deliveredTodayVolume = deliveredVolume(deliveredToday.flatMap((shipment) => shipment.items));
     const circulation = new Map<string, { client: string; product: string; quantity: number }>();
     const [circulationCustomers, circulationProducts] = await settleReadQueries([
@@ -222,22 +290,24 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       if (!flow.containerProductId) continue;
       circulation.set(`${flow.customerId}:${flow.containerProductId}`, {
         client: circulationCustomers.find((customer) => customer.id === flow.customerId)?.name ?? 'Client',
-        product: circulationProducts.find((product) => product.id === flow.containerProductId)?.name ?? 'Bonbonne 20 L',
+        product: circulationProducts.find((product) => product.id === flow.containerProductId)?.name ?? t.container,
         quantity: Math.max(0, -(flow._sum?.quantity ?? 0))
       });
     }
     return {
       metrics: [
-        metric(
-          'Lots produits aujourd’hui',
-          fmtInt(production._count),
-          'D’après les lots enregistrés'
-        ),
-        metric(
-          'Unités produites aujourd’hui',
-          fmtInt(production._sum.quantity ?? 0),
-          'Quantité saisie dans les lots'
-        ),
+        ...(has('production') ? [
+          metric(
+            `${t.lots} enregistrés aujourd’hui`,
+            fmtInt(production._count),
+            `D’après les ${t.lots.toLowerCase()} saisis`
+          ),
+          metric(
+            'Unités produites aujourd’hui',
+            fmtInt(production._sum.quantity ?? 0),
+            `Quantité saisie dans les ${t.lots.toLowerCase()}`
+          )
+        ] : []),
         metric(
           'Facturation du jour',
           fmtMoney(sales._sum.subtotal?.toNumber() ?? 0),
@@ -254,9 +324,9 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         metric('Dernière clôture', lastClosure ? dateLabel(lastClosure.businessDate) : 'Aucune', lastClosure ? `Écart stock ${lastClosure.inventoryVariance.toString()} · caisse ${lastClosure.cashVariance.toString()}` : 'Aucune journée clôturée')
       ],
       sections: [
-        table(
-          'Production récente',
-          ['Lot', 'Produit', 'Ligne', 'Quantité', 'Rebuts', 'Date'],
+        ...(has('production') ? [table(
+          `${t.operations} récente`,
+          [t.lot, t.product, t.line, 'Quantité', 'Rebuts', 'Date'],
           lots.map((x) => [
             x.lotCode,
             x.product.name,
@@ -265,10 +335,10 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             fmtInt(x.rejected),
             dateLabel(x.startedAt)
           ])
-        ),
+        )] : []),
         table(
           'Bons de sortie récents',
-          ['Bon', 'Client', 'Statut', 'Produits', 'Volume livré (L)', 'Créé le'],
+          ['Bon', t.customer, 'Statut', t.products, 'Volume livré (L)', 'Créé le'],
           shipments.map((x) => [
             x.slipCode,
             x.customer.name,
@@ -280,7 +350,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ),
         table(
           'Stock théorique & valorisation au tarif courant',
-          ['Produit', 'Quantité nette', 'Prix unitaire (FC)', 'Valeur estimée (FC)'],
+          [t.product, 'Quantité nette', `Prix unitaire (${currencySymbol})`, `Valeur estimée (${currencySymbol})`],
           stockRows.map((x) => [x.product.name, fmtInt(x.qty), x.price === undefined ? 'Tarif manquant' : fmtMoney(x.price), x.price === undefined ? 'Non valorisée' : fmtMoney(Math.max(0, x.qty) * x.price)])
         ),
         table(
@@ -288,11 +358,11 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           ['Indicateur', 'Valeur'],
           closedSummary ? Object.entries(closedSummary).map(([key, value]) => [key, String(value ?? '—')]) : []
         ),
-        table(
-          'Bonbonnes de 20 L en circulation par client',
-          ['Client', 'Référence', 'Quantité estimée chez le client'],
+        ...(has('consignment') ? [table(
+          `${capitalize(t.containers)} en circulation par ${t.customer.toLowerCase()}`,
+          [t.customer, 'Référence', 'Quantité estimée chez le client'],
           [...circulation.values()].filter((item) => item.quantity > 0).map((item) => [item.client, item.product, fmtInt(item.quantity)])
-        )
+        )] : [])
       ]
     };
   }
@@ -332,21 +402,21 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       const todayTargets = targets.filter((target) => target.businessDate >= today && target.businessDate < tomorrow);
       return {
         metrics: [
-          metric('Lots enregistrés', fmtInt(lots.length), 'Source : registre de production'),
+          metric(`${t.lots} enregistrés`, fmtInt(lots.length), `Source : registre ${t.operations.toLowerCase()}`),
           metric(
             'Unités produites',
             fmtInt(lots.reduce((sum, x) => sum + x.quantity, 0)),
             'Somme des lots chargés'
           ),
           metric('Bons en attente de traitement', fmtInt(pending), 'Statuts de sortie en base'),
-          metric('Arrêts consignés', fmtInt(stops.length), 'Journal des arrêts de ligne'),
-          metric('Produit conforme aujourd’hui', fmtInt([...producedByProduct.values()].reduce((sum, qty) => sum + qty, 0)), 'Quantités moins rebuts'),
+          metric('Arrêts consignés', fmtInt(stops.length), 'Journal des arrêts et pannes'),
+          metric('Quantité conforme aujourd’hui', fmtInt([...producedByProduct.values()].reduce((sum, qty) => sum + qty, 0)), 'Quantités moins rebuts'),
           metric('Volume livré aujourd’hui', volumeLabel(todayShippedVolume), volumeDetail(todayShippedVolume))
         ],
         sections: [
           table(
-            'Objectifs de production planifiés',
-            ['Date', 'Produit', 'Objectif', 'Produit conforme', 'Expédié', 'Réalisation', 'Ligne', 'Quart'],
+            'Objectifs planifiés',
+            ['Date', t.product, 'Objectif', 'Quantité conforme', 'Expédié', 'Réalisation', t.line, 'Quart'],
             todayTargets.map((x) => [
               dateLabel(x.businessDate),
               x.product.name,
@@ -359,8 +429,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             ])
           ),
           table(
-            'Lots de production',
-            ['Lot', 'Produit', 'Ligne', 'Quart', 'Quantité', 'Rebuts', 'Date'],
+            capitalize(t.lots),
+            [t.lot, t.product, t.line, 'Quart', 'Quantité', 'Rebuts', 'Date'],
             lots.map((x) => [
               x.lotCode,
               x.product.name,
@@ -372,8 +442,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             ])
           ),
           table(
-            'Arrêts machine',
-            ['Ligne', 'Motif', 'Durée (min)', 'Début', 'Note'],
+            'Arrêts & pannes',
+            [t.line, 'Motif', 'Durée (min)', 'Début', 'Note'],
             stops.map((x) => [
               x.lineName,
               x.reason,
@@ -383,8 +453,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             ])
           ),
           table(
-            'Comptages dépôt et justifications à contrôler',
-            ['Date', 'Produit', 'Théorique', 'Physique', 'Écart', 'Justification dépôt'],
+            `Comptages ${t.depot.toLowerCase()} et justifications à contrôler`,
+            ['Date', t.product, 'Théorique', 'Physique', 'Écart', 'Justification'],
             recentCounts.map((x) => [dateLabel(x.businessDate), x.product?.name ?? '—', x.theoreticalQty.toString(), x.physicalQty.toString(), x.variance.toString(), x.note ?? '—'])
           ),
           table(
@@ -418,7 +488,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         sections: [
           table(
             'Bons de sortie',
-            ['Bon', 'Client', 'Statut', 'Autorisation Finance', 'Chargement', 'Lignes'],
+            ['Bon', t.customer, 'Statut', 'Autorisation Finance', 'Chargement', 'Lignes'],
             shipments.map((x) => [
               x.slipCode,
               x.customer.name,
@@ -457,7 +527,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           ),
           table(
             'Quarts & présences',
-            ['Quart', 'Ligne', 'Début', 'Fin', 'Présents', 'Effectif saisi'],
+            ['Quart', t.line, 'Début', 'Fin', 'Présents', 'Effectif saisi'],
             shifts.map((x) => [
               x.name,
               x.lineName ?? '—',
@@ -477,17 +547,17 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
     });
     return {
       metrics: [
-        metric('Références actives', fmtInt(products.length), 'Catalogue produit en base'),
+        metric('Références actives', fmtInt(products.length), `Catalogue ${t.products.toLowerCase()}`),
         metric(
           'Mouvements de stock',
           fmtInt(products.reduce((sum, x) => sum + x.stockMovements.length, 0)),
-          'Mouvements produits finis'
+          `Mouvements ${t.finishedGoods.toLowerCase()}`
         )
       ],
       sections: [
         table(
-          'Stock théorique produit fini',
-          ['Produit', 'Unité', 'Quantité nette', 'Seuil minimal', 'Alerte'],
+          `Stock théorique — ${t.finishedGoods.toLowerCase()}`,
+          [t.product, 'Unité', 'Quantité nette', 'Seuil minimal', 'Alerte'],
           products.map((x) => {
             const qty = x.stockMovements.reduce((sum, m) => sum + m.quantity.toNumber(), 0);
             return [
@@ -501,7 +571,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ),
         table(
           'Mouvements récents',
-          ['Produit', 'Quantité', 'Référence', 'Emplacement'],
+          [t.product, 'Quantité', 'Référence', 'Emplacement'],
           products
             .flatMap((x) =>
               x.stockMovements.map((m) => [
@@ -518,21 +588,27 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
   }
   if (role === 'PRODUCTION') {
     if (section === 'quality') {
-      const tests = await db.waterQualityTest.findMany({
-        orderBy: { testedAt: 'desc' },
+      const checks = await db.qualityCheck.findMany({
+        include: { lot: true },
+        orderBy: { checkedAt: 'desc' },
         take: 100
       });
+      const nonConforming = checks.filter((x) => x.result === 'NON_CONFORMING').length;
       return {
-        metrics: [metric('Tests qualité', fmtInt(tests.length), 'Tests saisis dans PostgreSQL')],
+        metrics: [
+          metric(`${t.qualityCheck}s`, fmtInt(checks.length), 'Contrôles enregistrés'),
+          metric('Non conformes', fmtInt(nonConforming), checks.length ? `${Math.round((nonConforming / checks.length) * 100)} % des contrôles` : 'Aucun contrôle')
+        ],
         sections: [
           table(
             'Contrôles de qualité',
-            ['Date', 'pH', 'Conductivité', 'Bactériologie', 'Note'],
-            tests.map((x) => [
-              dateLabel(x.testedAt),
-              x.ph?.toString() ?? '—',
-              x.conductivity?.toString() ?? '—',
-              x.bacteriology,
+            ['Date', 'Objet', t.lot, 'Mesures', 'Résultat', 'Note'],
+            checks.map((x) => [
+              dateLabel(x.checkedAt),
+              x.subject,
+              x.lot?.lotCode ?? '—',
+              formatQualityParameters(x.parameters),
+              qualityResultLabel(x.result),
               x.note ?? '—'
             ])
           )
@@ -549,7 +625,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         sections: [
           table(
             'Arrêts & interventions',
-            ['Ligne', 'Motif', 'Durée (min)', 'Début', 'Fin', 'Note'],
+            [t.line, 'Motif', 'Durée (min)', 'Début', 'Fin', 'Note'],
             stops.map((x) => [
               x.lineName,
               x.reason,
@@ -579,18 +655,18 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       ]);
       return {
         metrics: [
-          metric('Intrants suivis', fmtInt(materials.length), 'Références actives'),
+          metric(`${capitalize(t.materials.split(' (')[0])} suivis`, fmtInt(materials.length), 'Références actives'),
           metric('Demandes de réapprovisionnement', fmtInt(requests.length), 'Demandes en base')
         ],
         sections: [
           table(
-            'Matières premières',
-            ['Intrant', 'Unité', 'Seuil minimum'],
+            capitalize(t.materials),
+            [t.material, 'Unité', 'Seuil minimum'],
             materials.map((x) => [x.name, x.unit, x.minimumStock.toString()])
           ),
           table(
             'Mouvements récents',
-            ['Date', 'Intrant', 'Quantité', 'Note'],
+            ['Date', t.material, 'Quantité', 'Note'],
             movements.map((x) => [
               dateLabel(x.createdAt),
               x.material?.name ?? '—',
@@ -612,21 +688,21 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
     );
     return {
       metrics: [
-        metric('Lots', fmtInt(lots.length), 'Lignes du registre'),
-        metric('Quantité produite', fmtInt(totals.quantity), 'Somme des quantités des lots'),
+        metric(t.lots, fmtInt(lots.length), 'Lignes du registre'),
+        metric('Quantité produite', fmtInt(totals.quantity), `Somme des quantités des ${t.lots.toLowerCase()}`),
         metric('Rebuts déclarés', fmtInt(totals.rejected), 'Somme des rebuts saisis'),
         metric(
           'Taux de rebuts',
           totals.quantity
             ? `${((totals.rejected / totals.quantity) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`
             : '—',
-          'Calculé à partir des lots en base'
+          `Calculé à partir des ${t.lots.toLowerCase()} en base`
         )
       ],
       sections: [
         table(
-          'Registre de production',
-          ['Lot', 'Produit', 'Ligne', 'Quart', 'Quantité', 'Rebuts', 'Date'],
+          `Registre — ${t.operations.toLowerCase()}`,
+          [t.lot, t.product, t.line, 'Quart', 'Quantité', 'Rebuts', 'Date'],
           lots.map((x) => [
             x.lotCode,
             x.product.name,
@@ -649,7 +725,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           metric(
             'Total des dépenses',
             fmtMoney(rows.reduce((sum, x) => sum + x.amount.toNumber(), 0)),
-            'Somme des montants FC'
+            `Somme des montants (${currencySymbol})`
           )
         ],
         sections: [
@@ -689,8 +765,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ],
         sections: [
           table(
-            'Comptes clients',
-            ['Facture', 'Client', 'Émise le', 'Échéance', 'Montant', 'Payé', 'Solde'],
+            `Comptes ${t.customers.toLowerCase()}`,
+            ['Facture', t.customer, 'Émise le', 'Échéance', 'Montant', 'Payé', 'Solde'],
             invoices.map((x) => [
               x.invoiceNo,
               x.customer.name,
@@ -748,11 +824,11 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
                 fmtMoney(x.paidAmount.toNumber())
               ])
           ),
-          table(
-            'Bonbonnes consignées en circulation',
-            ['Client', 'Référence', 'Quantité chez le client'],
-            containerFlows.map((flow) => [containerCustomers.find((customer) => customer.id === flow.customerId)?.name ?? 'Client', containerProducts.find((product) => product.id === flow.containerProductId)?.name ?? 'Bonbonne', fmtInt(Math.max(0, -(flow._sum?.quantity ?? 0)))])
-          )
+          ...(has('consignment') ? [table(
+            `${capitalize(t.containers)} en circulation`,
+            [t.customer, 'Référence', 'Quantité chez le client'],
+            containerFlows.map((flow) => [containerCustomers.find((customer) => customer.id === flow.customerId)?.name ?? t.customer, containerProducts.find((product) => product.id === flow.containerProductId)?.name ?? t.container, fmtInt(Math.max(0, -(flow._sum?.quantity ?? 0)))])
+          )] : [])
         ]
       };
     }
@@ -774,7 +850,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         sections: [
           table(
             'Ventes & bons',
-            ['Bon', 'Client', 'Statut', 'Décision Finance', 'Facture', 'Articles'],
+            ['Bon', t.customer, 'Statut', 'Décision Finance', 'Facture', 'Articles'],
             shipments.map((x) => [
               x.slipCode,
               x.customer.name,
@@ -808,11 +884,11 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       sections: [
         table(
           'Encaissements',
-          ['Date', 'Client', 'Mode', 'Montant', 'Référence'],
+          ['Date', t.customer, 'Mode', 'Montant', 'Référence'],
           payments.map((x) => [
             dateLabel(x.receivedAt),
             x.customer.name,
-            x.mode,
+            paymentModeLabel(x.mode),
             fmtMoney(x.amount.toNumber()),
             x.reference ?? '—'
           ])
@@ -822,7 +898,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           ['Date métier', 'Mode', 'Attendu', 'Compté', 'Écart'],
           closures.map((x) => [
             dateLabel(x.businessDate),
-            x.paymentMode,
+            paymentModeLabel(x.paymentMode),
             fmtMoney(x.expectedAmount.toNumber()),
             fmtMoney(x.countedAmount.toNumber()),
             fmtMoney(x.variance.toNumber())
@@ -837,9 +913,9 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       return {
         metrics: [
           metric(
-            'Clients actifs',
+            `${capitalize(t.customers)} actifs`,
             fmtInt(customers.filter((x) => x.active).length),
-            'Fiches clients en base'
+            'Fiches enregistrées'
           ),
           metric(
             'Zones renseignées',
@@ -849,8 +925,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ],
         sections: [
           table(
-            'Portfolio clients',
-            ['Client', 'Catégorie', 'Téléphone', 'Zone', 'Limite de crédit', 'Actif'],
+            `Portefeuille ${t.customers.toLowerCase()}`,
+            [t.customer, 'Catégorie', 'Téléphone', 'Zone', 'Limite de crédit', 'Actif'],
             customers.map((x) => [
               x.name,
               x.category,
@@ -884,15 +960,15 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         sections: [
           table(
             'Tarification',
-            ['Produit', 'Opération', 'Client', 'Catégorie', 'Prix unitaire', 'Valide depuis', 'Fin'],
+            [t.product, 'Opération', t.customer, 'Catégorie', 'Prix unitaire', 'Valide depuis', 'Fin'],
             tariffs.map((x) => [
               x.product.name,
-              /20\s*(?:l|litre|litres)/i.test(`${x.product.name} ${x.product.format ?? ''}`)
+              x.product.returnableContainer
                 ? x.containerMode === 'REFILL'
-                  ? 'Remplissage du bidon client'
-                  : 'Achat d’une bonbonne pleine'
-                : 'Vente du produit',
-              x.customer?.name ?? 'Tous les clients',
+                  ? 'Remplissage de l’emballage du client'
+                  : 'Achat avec emballage'
+                : 'Vente',
+              x.customer?.name ?? `Tous les ${t.customers.toLowerCase()}`,
               x.customerType,
               fmtMoney(x.unitPrice.toNumber()),
               dateLabel(x.validFrom),
@@ -931,11 +1007,11 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         });
       }
       return {
-        metrics: [metric('Zones distinctes', fmtInt(zones.size), 'Déduites des adresses clients')],
+        metrics: [metric('Zones distinctes', fmtInt(zones.size), `Déduites des fiches ${t.customers.toLowerCase()}`)],
         sections: [
           table(
             'Couverture commerciale',
-            ['Zone', 'Clients', 'Volume livré (L)'],
+            ['Zone', capitalize(t.customers), 'Volume livré (L)'],
             [...zones].map(([zone, x]) => [zone, fmtInt(x.customers), volumeLabel(x)])
           )
         ]
@@ -975,7 +1051,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             'Somme des factures en base'
           ),
           metric(
-            'Clients facturés',
+            `${capitalize(t.customers)} facturés`,
             fmtInt(new Set(invoices.map((x) => x.customerId)).size),
             'Clients distincts'
           ),
@@ -987,13 +1063,13 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ],
         sections: [
           table(
-            'Volumes livrés par produit',
-            ['Produit', 'Volume livré (L)'],
+            `Volumes livrés par ${t.product.toLowerCase()}`,
+            [t.product, 'Volume livré (L)'],
             [...new Set([...byProduct.keys(), ...unconfiguredProductNames])].map((name) => [name, unconfiguredProductNames.has(name) ? 'À configurer' : fmtLiters(byProduct.get(name) ?? 0)])
           ),
           table(
-            'Distributeurs par volume livré',
-            ['Client', 'Volume livré (L)'],
+            `${capitalize(t.customers)} par volume livré`,
+            [t.customer, 'Volume livré (L)'],
             topCustomers.map((x) => [x.name, volumeLabel(x)])
           )
         ]
@@ -1024,18 +1100,18 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       sections: [
         table(
           'Commandes & précommandes',
-          ['Référence', 'Client', 'Destinataire', 'Contact destinataire', 'Lieu de livraison', 'Statut', 'Expédition', 'Articles', 'Demandée le'],
+          ['Référence', t.customer, 'Destinataire', 'Contact destinataire', 'Lieu de livraison', 'Statut', 'Expédition', 'Articles', 'Demandée le'],
           preorders.map((x) => [
             x.orderCode,
             x.customer.name,
             x.recipientName ?? '—',
             x.recipientPhone ?? '—',
             x.recipientAddress ?? '—',
-            x.status,
+            shipmentStatusLabel(x.status),
             x.shippingMode === 'PICKUP'
               ? 'Enlèvement client'
               : x.shippingMode === 'DELIVERY'
-                ? 'Livraison usine'
+                ? 'Livraison'
                 : '—',
             x.items.map(orderLineLabel).join(', '),
             dateLabel(x.requestedAt)
@@ -1059,7 +1135,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       }));
       return {
         metrics: [
-          metric('Formats actifs', fmtInt(products.length), 'Catalogue réel'),
+          metric('Références actives', fmtInt(products.length), `Catalogue ${t.products.toLowerCase()}`),
           metric(
             'Stock net suivi',
             fmtInt(stock.reduce((sum, x) => sum + x.quantity, 0)),
@@ -1068,8 +1144,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ],
         sections: [
           table(
-            'Stock produits finis',
-            ['Produit', 'Unité', 'Stock net', 'Seuil minimal', 'État'],
+            capitalize(t.finishedGoods),
+            [t.product, 'Unité', 'Stock net', 'Seuil minimal', 'État'],
             stock.map((x) => [
               x.name,
               x.unit,
@@ -1088,11 +1164,11 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         orderBy: { name: 'asc' }
       });
       return {
-        metrics: [metric('Intrants actifs', fmtInt(materials.length), 'Références de matière')],
+        metrics: [metric('Références actives', fmtInt(materials.length), capitalize(t.materials))],
         sections: [
           table(
-            'Stock intrants calculé',
-            ['Intrant', 'Unité', 'Mouvements nets', 'Seuil minimum'],
+            `Stock calculé — ${t.materials.toLowerCase()}`,
+            [t.material, 'Unité', 'Mouvements nets', 'Seuil minimum'],
             materials.map((x) => [
               x.name,
               x.unit,
@@ -1121,12 +1197,12 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         sections: [
           table(
             'Retours consignés',
-            ['Date', 'Client', 'Quantité', 'État', 'Référence'],
+            ['Date', t.customer, 'Quantité', 'État', 'Référence'],
             flows.map((x) => [
               dateLabel(x.recordedAt),
               x.customer.name,
               fmtInt(x.quantity),
-              x.condition,
+              returnConditionLabel(x.condition),
               x.reference ?? '—'
             ])
           )
@@ -1154,7 +1230,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             ['Date', 'Type', 'Référence', 'Théorique', 'Physique', 'Écart'],
             counts.map((x) => [
               dateLabel(x.businessDate),
-              x.kind,
+              stockKindLabel(x.kind, t),
               x.product?.name ?? x.material?.name ?? '—',
               x.theoreticalQty.toString(),
               x.physicalQty.toString(),
@@ -1198,7 +1274,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       sections: [
         table(
           'Expéditions',
-          ['Bon', 'Client', 'Statut', 'Véhicule', 'Chauffeur', 'Départ', 'Articles', 'Volume livré (L)'],
+          ['Bon', t.customer, 'Statut', 'Véhicule', 'Chauffeur', 'Départ', 'Articles', 'Volume livré (L)'],
           shipments.map((x) => [
             x.slipCode,
             x.customer.name,
@@ -1218,8 +1294,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           vehicles.map((x) => [x.plate, x.driverName, x.phone ?? '—'])
         ),
         table(
-          'Transferts inter-dépôts',
-          ['Référence', 'Produit', 'Quantité', 'Départ', 'Destination', 'Date', 'Statut'],
+          'Transferts entre sites',
+          ['Référence', t.product, 'Quantité', 'Départ', 'Destination', 'Date', 'Statut'],
           transfers.map((x) => [
             x.transferCode,
             x.product.name,
@@ -1242,7 +1318,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
       });
       return {
         metrics: [
-          metric('Réceptions enregistrées', fmtInt(receipts.length), 'Bons de réception dépôt'),
+          metric('Réceptions enregistrées', fmtInt(receipts.length), `Bons de réception — ${t.depot.toLowerCase()}`),
           metric(
             'Unités acceptées',
             fmtInt(receipts.reduce((sum, x) => sum + x.acceptedQty, 0)),
@@ -1256,8 +1332,8 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ],
         sections: [
           table(
-            'Réceptions de lots',
-            ['Date', 'Lot', 'Produit', 'Accepté', 'Rejeté', 'Emplacement'],
+            `Réceptions — ${t.lots.toLowerCase()}`,
+            ['Date', t.lot, t.product, 'Accepté', 'Rejeté', 'Emplacement'],
             receipts.map((x) => [
               dateLabel(x.receivedAt),
               x.lot.lotCode,
@@ -1280,20 +1356,20 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         metrics: [
           metric('Retours enregistrés', fmtInt(flows.length), 'Registre de consignes'),
           metric(
-            'Bonbonnes comptées',
+            `${capitalize(t.containers)} comptés`,
             fmtInt(flows.reduce((sum, x) => sum + x.quantity, 0)),
             'Toutes conditions confondues'
           )
         ],
         sections: [
           table(
-            'Bonbonnes retournées',
-            ['Date', 'Client', 'Quantité', 'Condition', 'Note'],
+            `${capitalize(t.containers)} retournés`,
+            ['Date', t.customer, 'Quantité', 'État', 'Note'],
             flows.map((x) => [
               dateLabel(x.recordedAt),
               x.customer.name,
               fmtInt(x.quantity),
-              x.condition,
+              returnConditionLabel(x.condition),
               x.note ?? '—'
             ])
           )
@@ -1320,7 +1396,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
             ['Date métier', 'Type', 'Théorique', 'Compté', 'Écart'],
             counts.map((x) => [
               dateLabel(x.businessDate),
-              x.kind,
+              stockKindLabel(x.kind, t),
               x.theoreticalQty.toString(),
               x.physicalQty.toString(),
               x.variance.toString()
@@ -1369,7 +1445,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
     const totalMaterialQty = materialStock.reduce((sum, item) => sum + item.quantity, 0);
     return {
       metrics: [
-        metric('Lots reçus au dépôt', fmtInt(receipts.length), 'Réceptions physiques validées'),
+        ...(has('production') ? [metric(`${t.lots} reçus`, fmtInt(receipts.length), 'Réceptions physiques validées')] : []),
         metric(
           'Bons de chargement',
           fmtInt(shipments.filter((x) => x.status === 'LOADING').length),
@@ -1378,23 +1454,23 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         metric(
           'Références catalogue',
           fmtInt(products.length + materials.length),
-          'Produits finis, intrants et emballages actifs'
+          `${capitalize(t.products)} et ${t.materials.toLowerCase()} actifs`
         ),
         metric(
-          'Quantité de produits finis',
+          `Quantité — ${t.finishedGoods.toLowerCase()}`,
           fmtInt(totalProductQty),
           'Somme des stocks nets par mouvements'
         ),
         metric(
-          'Quantité d’intrants / emballages',
+          `Quantité — ${t.materials.toLowerCase()}`,
           fmtInt(totalMaterialQty),
           'Somme des stocks nets par mouvements'
         )
       ],
       sections: [
         table(
-          'Stock des produits finis',
-          ['Produit', 'Format', 'Unité', 'Quantité réelle', 'Seuil', 'État'],
+          capitalize(t.finishedGoods),
+          [t.product, 'Format', 'Unité', 'Quantité réelle', 'Seuil', 'État'],
           productStock.map((item) => [
             item.name,
             item.format,
@@ -1405,7 +1481,7 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
           ])
         ),
         table(
-          'Stock des intrants et emballages',
+          capitalize(t.materials),
           ['Référence', 'Catégorie', 'Unité', 'Quantité réelle', 'Seuil', 'État'],
           materialStock.map((item) => [
             item.name,
@@ -1418,13 +1494,13 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
         ),
         table(
           'Chargements au quai',
-          ['Bon', 'Client', 'Statut', 'Véhicule', 'Articles'],
+          ['Bon', t.customer, 'Statut', 'Véhicule', 'Articles'],
           shipments
             .filter((x) => ['AUTHORIZED', 'LOADING'].includes(x.status))
             .map((x) => [
               x.slipCode,
               x.customer.name,
-              x.status,
+              shipmentStatusLabel(x.status),
               x.vehicle ?? '—',
               x.items
                 .map((i) => `${i.product.name}: ${fmtInt(i.loadedQty)}/${fmtInt(i.orderedQty)}`)
@@ -1435,10 +1511,10 @@ async function loadData(role: AppRole, section: SectionKey): Promise<DashboardDa
     };
   }
   if (role === 'DG' && section !== 'overview') {
-    if (section === 'production') return loadData('PRODUCTION', 'performance');
-    if (section === 'logistics') return loadData('LOGISTICS', 'finished-goods');
-    if (section === 'finance') return loadData('FINANCE', 'reports');
-    if (section === 'commercial') return loadData('MARKETING', 'analytics');
+    if (section === 'production') return loadData(ctx, 'PRODUCTION', 'performance');
+    if (section === 'logistics') return loadData(ctx, 'LOGISTICS', 'finished-goods');
+    if (section === 'finance') return loadData(ctx, 'FINANCE', 'reports');
+    if (section === 'commercial') return loadData(ctx, 'MARKETING', 'analytics');
   }
   return { metrics: [], sections: [] };
 }
@@ -1450,7 +1526,16 @@ export async function DatabaseRoleDashboard({
   requiredRole: AppRole;
   section: SectionKey;
 }) {
-  await requireAppRole(requiredRole);
+  const { db, organization } = await requireAppRole(requiredRole);
+  const t = organization.vocabulary;
+  const ctx: LoadContext = {
+    db,
+    t,
+    modules: organization.modules,
+    fmtMoney: (n: number) => formatMoney(n, organization.currency),
+    currencySymbol: CURRENCIES[organization.currency].symbol
+  };
+  const fmtMoney = ctx.fmtMoney;
   const needsEntryForms = [
     'operations',
     'approvals',
@@ -1462,6 +1547,7 @@ export async function DatabaseRoleDashboard({
     'expenses',
     'lots',
     'inputs',
+    'quality',
     'maintenance',
     'finished-goods',
     'dispatch',
@@ -1481,14 +1567,15 @@ export async function DatabaseRoleDashboard({
     (requiredRole === 'LOGISTICS' && section === 'inputs') ||
     (requiredRole === 'MARKETING' && section === 'orders') ||
     (requiredRole === 'DEPOT' && section === 'stock');
-  const [data, products, materials, customers, lots, shipments, invoices, preorders] =
+  const [rawData, volumeProducts, products, materials, customers, lots, shipments, invoices, preorders] =
     await withDatabaseReadRetry(() =>
       settleReadQueries([
-        loadData(requiredRole, section),
+        loadData(ctx, requiredRole, section),
+        db.product.count({ where: { litersPerUnit: { not: null } } }),
         needsEntryForms
           ? db.product.findMany({
               where: { active: true },
-              select: { id: true, name: true, format: true },
+              select: { id: true, name: true, format: true, returnableContainer: true },
               orderBy: { name: 'asc' }
             })
           : Promise.resolve([]),
@@ -1545,11 +1632,18 @@ export async function DatabaseRoleDashboard({
           : Promise.resolve([])
       ])
     );
+  const data = volumeProducts > 0 ? rawData : withoutVolume(rawData);
+  // Les tableaux de pilotage affichent en tête les alertes les plus importantes.
+  let priorityInsights: Insight[] = [];
+  if (['overview', 'operations'].includes(section)) {
+    const report = await buildIntelligenceReport(db, organization).catch(() => null);
+    priorityInsights = report ? insightsForRole(report, requiredRole as Role).filter((item) => item.severity !== 'info').slice(0, 4) : [];
+  }
   const entryOptions = {
     products: products.map((item) => ({
       value: item.id,
       label: `${item.name} — ${item.format}`,
-      refillable: /20\s*(?:l|litre|litres)/i.test(`${item.name} ${item.format}`)
+      refillable: organization.modules.includes('consignment') && item.returnableContainer
     })),
     materials: materials.map((item) => ({ value: item.id, label: item.name })),
     customers: customers.map((item) => ({ value: item.id, label: item.name })),
@@ -1586,7 +1680,7 @@ export async function DatabaseRoleDashboard({
             dueAmount: due.toFixed(2),
             paidAmount: effectivePaid.toFixed(2),
             previousPaymentAmounts: [...payments.values()].map((payment) => payment.amount.toNumber()),
-            label: `${item.invoiceNo} — ${item.customer.name} (${due.toLocaleString('fr-FR')} FC dus)`,
+            label: `${item.invoiceNo} — ${item.customer.name} (${fmtMoney(due)} dus)`,
             customerId: item.customerId
           }]
         : [];
@@ -1604,8 +1698,8 @@ export async function DatabaseRoleDashboard({
       { value: 'NON_CONFORMING', label: 'Non conforme' }
     ],
     stockKinds: [
-      { value: 'FINISHED_PRODUCT', label: 'Produit fini' },
-      { value: 'RAW_MATERIAL', label: 'Intrant / matière première' }
+      { value: 'FINISHED_PRODUCT', label: t.product },
+      { value: 'RAW_MATERIAL', label: t.material }
     ],
     preorders: preorders.map((item) => ({ value: item.id, label: `${item.orderCode} — ${item.customer.name} — ${item.items.map(orderLineLabel).join(', ')} (${item.creditSale ? 'crédit' : 'comptant'})` }))
   };
@@ -1641,25 +1735,39 @@ export async function DatabaseRoleDashboard({
       status: request.status,
       note: request.note ?? '',
       resolutionNote: request.status === 'REJECTED'
-        ? 'Demande refusée par le Responsable dépôt.'
+        ? `Demande refusée par le responsable ${t.depot.toLowerCase()}.`
         : request.status === 'DELIVERED'
-          ? 'Quantité remise à la Production.'
+          ? `Quantité remise à l’équipe ${t.operationsTeam.toLowerCase()}.`
           : ''
     }));
   }
   return (
     <PageContainer
-      pageTitle={titles[section]}
-      pageDescription='Indicateurs et enregistrements chargés depuis la base PostgreSQL de l’usine.'
+      pageTitle={sectionTitle(section, t)}
+      pageDescription={`Indicateurs et enregistrements de ${organization.name}.`}
     >
       <div className='w-full min-w-0 space-y-4'>
+        {priorityInsights.length > 0 && (
+          <Card className='min-w-0'>
+            <CardHeader>
+              <CardTitle>Alertes prioritaires</CardTitle>
+              <CardDescription>
+                Détectées automatiquement sur les données récentes.{' '}
+                <Link href='/dashboard/intelligence' className='text-primary underline-offset-4 hover:underline'>Voir toute l’analyse</Link>
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <InsightList insights={priorityInsights} vocabulary={t} compact />
+            </CardContent>
+          </Card>
+        )}
         {section === 'catalog' ? (
-          <CatalogManager />
+          <CatalogManager vocabulary={t} modules={organization.modules} currencySymbol={ctx.currencySymbol} />
         ) : (
-          <EntryForms section={section} appRole={requiredRole} options={entryOptions} />
+          <EntryForms section={section} appRole={requiredRole} options={entryOptions} vocabulary={t} modules={organization.modules} currencySymbol={ctx.currencySymbol} />
         )}
         {canViewSupplyRequests && (
-          <SupplyRequestsPanel requests={supplyRequestRows} canManage={requiredRole === 'DEPOT'} />
+          <SupplyRequestsPanel requests={supplyRequestRows} canManage={requiredRole === 'DEPOT'} vocabulary={t} />
         )}
         <div className='grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4'>
           {data.metrics.map((item) => (
@@ -1676,7 +1784,7 @@ export async function DatabaseRoleDashboard({
           <Card key={item.title} className='min-w-0'>
             <CardHeader>
               <CardTitle>{item.title}</CardTitle>
-              <CardDescription>Données enregistrées dans PostgreSQL</CardDescription>
+              <CardDescription>Données enregistrées</CardDescription>
             </CardHeader>
             <CardContent className='min-w-0 px-3 sm:px-6'>
               <div className='space-y-3 lg:hidden'>
