@@ -1,4 +1,4 @@
-# AGENTS.md - AI Coding Agent Reference
+# AGENTS.md — référence pour les agents de développement
 
 This file provides essential information for AI coding agents working on this project. It contains project-specific details, conventions, and guidelines that complement the README.
 
@@ -6,19 +6,14 @@ This file provides essential information for AI coding agents working on this pr
 
 ## Project Overview
 
-**Next.js Admin Dashboard Starter** is a production-ready admin dashboard template built with:
+**Aulia Flow** est l’outil d’intelligence organisationnelle d’AULIA : opérations, stocks, ventes, finances et logistique pour toute entreprise (industrie, mines, commerce, distribution, agriculture, BTP, services).
 
-- **Framework**: Next.js 16 (App Router)
-- **Language**: TypeScript 5.7
-- **Styling**: Tailwind CSS v4
-- **UI Components**: shadcn/ui (New York style)
-- **Authentication**: Local PostgreSQL sessions with server-side role checks
-- **Error Tracking**: Sentry
-- **Charts**: Recharts
-- **Containerization**: Docker (Node.js & Bun Dockerfiles)
-- **Package Manager**: Bun (preferred) or npm
+- **Multi-entreprises** : chaque donnée métier appartient à une `Organization` ; accès aux données uniquement via le client cloisonné `db` du contexte (`authorizeApi`, `requireTenant`, `requireAppRole`). Voir `docs/multi-entreprise.md`.
+- **Secteurs et modules** : `src/lib/organization/catalog.ts` (modules, secteurs, vocabulaire, devises) et `src/config/workspaces.ts` (pages par rôle et module requis).
+- **Intelligence** : `src/lib/intelligence/` (moteur pur + chargement), page `/dashboard/intelligence`. Voir `docs/intelligence.md`.
+- **Tests** : `tests/*.test.ts`, lancés par `npm test`.
 
-The project follows a feature-based folder structure designed for scalability in SaaS applications, internal tools, and admin panels.
+Stack : Next.js 16 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui, PostgreSQL + Prisma 7, authentification locale, Sentry (facultatif).
 
 ---
 
@@ -39,7 +34,7 @@ The project follows a feature-based folder structure designed for scalability in
 
 ### State Management
 
-- Zustand 5.x for local UI state in the stateful demo features
+- Zustand 5.x for local UI state
 - Nuqs for URL search params state management
 - TanStack Form + Zod for form handling (`createFormHook` + shadcn `Field`-anatomy components)
 
@@ -63,7 +58,6 @@ The project follows a feature-based folder structure designed for scalability in
 - Recharts for analytics/charts
 - Service layer per feature (`api/types.ts` → `api/service.ts` → `api/queries.ts`)
 - Route handlers at `src/app/api/` (for Route Handler or BFF patterns)
-- Mock data in `src/constants/mock-api*.ts` (default, swap via service layer)
 - API client utility in `src/lib/api-client.ts` (for fetch-based patterns)
 
 ### Development Tools
@@ -78,93 +72,33 @@ The project follows a feature-based folder structure designed for scalability in
 ## Project Structure
 
 ```
-/src
-├── app/                    # Next.js App Router
-│   ├── auth/              # Authentication routes (sign-in, sign-up)
-│   ├── dashboard/         # Dashboard routes
-│   │   ├── overview/      # Parallel routes (@area_stats, @bar_stats, etc.)
-│   │   ├── product/       # Product management pages
-│   │   ├── kanban/        # Kanban board page
-│   │   ├── chat/          # Messaging page
-│   │   ├── ai-chat/       # AI chat streaming demo
-│   │   ├── notifications/ # Notifications page
-│   │   ├── workspaces/    # Organization management
-│   │   ├── billing/       # Subscription billing
-│   │   ├── exclusive/     # Pro plan feature example
-│   │   └── profile/       # User profile
-│   ├── api/               # API routes (if any)
-│   ├── layout.tsx         # Root layout with providers
-│   ├── page.tsx           # Landing page
-│   ├── global-error.tsx   # Global error boundary
-│   └── not-found.tsx      # 404 page
-│
-├── components/
-│   ├── ui/                # shadcn/ui components (50+ components)
-│   ├── layout/            # Layout components (sidebar, header, etc.)
-│   ├── forms/             # Field components (shadcn TanStack Form anatomy) + demos
-│   ├── themes/            # Theme system components
-│   ├── kbar/              # Command+K search bar
-│   ├── icons.tsx          # Icon registry
-│   └── ...
-│
-├── features/              # Feature-based modules
-│   ├── auth/              # Authentication components
-│   ├── overview/          # Dashboard analytics
-│   ├── products/          # Product management (React Query + nuqs)
-│   │   ├── api/
-│   │   │   ├── types.ts   # Type contract (response shapes, filters, payloads)
-│   │   │   ├── service.ts # Data access layer (swap for your backend)
-│   │   │   └── queries.ts # React Query options + key factories
-│   │   ├── components/    # Listing, form, table components
-│   │   ├── schemas/       # Zod schemas
-│   │   └── constants/     # Filter options
-│   ├── users/             # User management (React Query + nuqs)
-│   │   ├── api/           # Same pattern: types.ts → service.ts → queries.ts
-│   │   └── components/    # Listing, table components
-│   ├── react-query-demo/  # React Query showcase (Pokemon API)
-│   ├── kanban/            # Kanban board with dnd-kit
-│   ├── chat/              # Messaging UI (conversations, bubbles, composer)
-│   ├── ai-chat/           # Scripted useChat streaming demo
-│   ├── notifications/     # Notification center & store
-│   └── profile/           # Profile management
-│
-├── config/                # Configuration files
-│   ├── nav-config.ts      # Navigation with RBAC
-│   └── ...
-│
-├── hooks/                 # Custom React hooks
-│   ├── use-nav.ts         # RBAC navigation filtering
-│   ├── use-data-table.ts  # Data table state
-│   └── ...
-│
-├── lib/                   # Utility functions
-│   ├── utils.ts           # cn() and formatters
-│   ├── searchparams.ts    # Search param utilities
-│   └── ...
-│
-├── types/                 # TypeScript type definitions
-│   └── index.ts           # Core types (NavItem, etc.)
-│
-└── styles/                # Global styles
-    ├── globals.css        # Tailwind imports + view transitions
-    ├── theme.css          # Theme imports
-    └── themes/            # Individual theme files
-
-/docs                      # Documentation
-│   ├── postgresql-prisma-rbac.md # PostgreSQL, local authentication, roles
-│   ├── nav-rbac.md        # Navigation RBAC documentation
-│   └── themes.md          # Theme customization guide
-
-/scripts                   # Dev tooling
-    ├── cleanup.js         # Feature removal, run via `bun run cleanup` (templates in cleanup-templates/, typechecked)
-    └── cleanup-templates/ # Replacement files cleanup.js copies into the repo
-
-Dockerfile                 # Node.js production Dockerfile
-Dockerfile.bun             # Bun production Dockerfile
-.dockerignore              # Docker build exclusions
+src/
+├── app/
+│   ├── api/                  # Routes API (toutes passent par authorizeApi)
+│   │   ├── entries/[entry]/  # Formulaires métier génériques (role + module par formulaire)
+│   │   ├── intelligence/scan # Analyse planifiée (secret)
+│   │   ├── organization/     # Paramètres de l’entreprise (DG)
+│   │   └── platform/         # Entreprises clientes (administrateurs AULIA)
+│   ├── auth/                 # Connexion, première installation, mot de passe
+│   └── dashboard/            # Espaces par rôle (overview, manager, finance-team, atelier,
+│                             # marketing-team, logistics-team, depot-team), intelligence, platform
+├── config/workspaces.ts      # Pages par rôle, module requis, menus
+├── features/
+│   ├── database-dashboard/   # Tableaux et formulaires métier des espaces
+│   ├── intelligence/         # Affichage des alertes et prévisions
+│   ├── organization/         # Paramètres d’entreprise, plateforme AULIA
+│   ├── auth/ profile/ notifications/
+├── lib/
+│   ├── db.ts                 # rootDb (non cloisonné)
+│   ├── tenant-db.ts          # tenantDb(organizationId) — client cloisonné
+│   ├── tenant-scope.ts       # Règles de cloisonnement (pur, testé)
+│   ├── organization/         # Catalogue secteurs/modules/vocabulaire/devises, rôles, slug
+│   ├── intelligence/         # Moteur (pur, testé) et chargement des données
+│   ├── quality.ts            # Évaluation des contrôles qualité
+│   └── auth/                 # Sessions, PIN provisoires
+prisma/                       # Schéma, migrations, scripts d’administration
+tests/                        # Tests node:test (npm test)
 ```
-
----
 
 ## Build & Development Commands
 
@@ -362,9 +296,8 @@ src/features/<name>/api/
 | **Route Handlers + ORM**                           | `service.ts` calls `/api/` routes via `apiClient`, route handlers call ORM                  |
 | **BFF** (Next.js proxies to Laravel/Go/etc.)       | `service.ts` calls `/api/` routes via `apiClient`, route handlers proxy to external backend |
 | **Direct external API** (frontend-only)            | `service.ts` calls external URL via `fetch()`                                               |
-| **Mock** (default)                                 | `service.ts` calls in-memory fake data stores                                               |
 
-Route handlers at `src/app/api/` are ready for patterns 2 and 3. `src/lib/api-client.ts` provides a typed `fetch` wrapper.
+Aulia Flow utilise le modèle **Route Handlers + ORM** : chaque route appelle `authorizeApi()` puis le `db` cloisonné qu’il renvoie. `src/lib/api-client.ts` provides a typed `fetch` wrapper.
 
 ### Query Key Factories
 
@@ -484,22 +417,9 @@ NEXT_PUBLIC_SENTRY_DISABLED="true"
 
 ## Testing Strategy
 
-**Note**: This project does not include a test suite by default. Consider adding:
-
-- **Unit tests**: Vitest or Jest for utilities and hooks
-- **Component tests**: React Testing Library for UI components
-- **E2E tests**: Playwright for critical user flows
-
-Recommended test locations:
-
-```
-/src
-  /__tests__           # Unit tests
-  /features/*/tests    # Feature tests
-/e2e                   # Playwright tests
-```
-
----
+- `npm test` lance `tests/**/*.test.ts` avec `node:test` (via tsx).
+- Mettre la logique métier dans des modules purs et les tester directement : cloisonnement (`tenant-scope`), secteurs et menus (`catalog`, `workspaces`), moteur d’intelligence, qualité.
+- `scripts/role-flow-validation.mjs` et `scripts/business-workflow-validation.mjs` valident les parcours complets sur une base isolée `aulia_role_validation_*`.
 
 ## Deployment
 
@@ -532,40 +452,6 @@ Both use `output: 'standalone'` in `next.config.ts`. Pass `NEXT_PUBLIC_*` vars a
 - Output: `standalone` (optimized for Docker/self-hosting)
 - Images: Configured for `api.slingacademy.com`
 - Sentry source maps uploaded automatically in CI
-
----
-
-## Feature Cleanup System
-
-A single `scripts/cleanup.js` file handles removal of optional features:
-
-```bash
-# Interactive mode — prompts for each feature
-node scripts/cleanup.js --interactive
-
-# Remove specific features
-node scripts/cleanup.js kanban          # Remove kanban board
-node scripts/cleanup.js chat            # Remove messaging UI
-node scripts/cleanup.js ai-chat         # Remove AI chat demo
-node scripts/cleanup.js notifications   # Remove notification center
-node scripts/cleanup.js themes          # Keep one theme, remove rest
-node scripts/cleanup.js sentry          # Remove error tracking
-
-# Remove multiple at once
-node scripts/cleanup.js kanban chat notifications
-
-# Preview without changing files
-node scripts/cleanup.js --dry-run kanban
-
-# List all features
-node scripts/cleanup.js --list
-```
-
-**Safety**: Script requires git repository with at least one commit. Use `--force` to skip.
-
-Replacement files live in `scripts/cleanup-templates/` as real `.ts`/`.tsx` files typechecked by `tsc` and `next build`, so template rot fails loudly instead of shipping broken code.
-
-After cleanup, delete `scripts/cleanup.js` and `scripts/cleanup-templates/` — the dev server message auto-cleans on next start.
 
 ---
 
@@ -619,10 +505,6 @@ export const Icons = {
 | Text formatting | `bold`, `italic`, `underline`, `text`                                         |
 | Data / Charts   | `trendingUp`, `trendingDown`, `eyeOff`, `adjustments`                         |
 
-### Icon Showcase Page
-
-Browse all available icons at `/dashboard/elements/icons` — a searchable grid of every icon in the registry.
-
 ### Why This Pattern?
 
 - **Single source of truth** — swap icon packages by editing one file
@@ -637,7 +519,7 @@ Browse all available icons at `/dashboard/elements/icons` — a searchable grid 
 ### Adding a New Feature (End-to-End)
 
 1. Create `src/features/<name>/api/types.ts` — response types, filter types, mutation payloads
-2. Create `src/features/<name>/api/service.ts` — data access functions (mock by default)
+2. Create `src/features/<name>/api/service.ts` — data access functions
 3. Create `src/features/<name>/api/queries.ts` — query key factory + `queryOptions`
 4. Create page route: `src/app/dashboard/<name>/page.tsx`
 5. Create feature components in `src/features/<name>/components/`
@@ -698,4 +580,4 @@ See "Theming System" section above or `docs/themes.md`.
 9. **Page headers** - Always use `PageContainer` props (`pageTitle`, `pageDescription`, `pageHeaderAction`) for page headers. Never import `<Heading>` manually in pages — `PageContainer` handles that internally.
 10. **Forms** - Use `useAppForm` from `@/lib/form` with `form.AppField` rendering the shared field components (`field.TextField`, `field.SelectField`, …) from `@/components/forms/fields`. Each component follows the official shadcn TanStack Form anatomy; drop down to raw `form.Field` render props for one-off custom fields. Never use `useState` inside a render prop — extract stateful controls into components.
 11. **Button loading** - Use `<Button isLoading={isPending}>` for loading states. Uses CSS Grid overlap trick for zero layout shift. When `isLoading` is not passed, button behaves as default shadcn. `SubmitButton` in forms handles this automatically via form `isSubmitting` state.
-12. **Data layer** - Always go through the service layer: `types.ts` → `service.ts` → `queries.ts`. Components import types from `types.ts`, functions from `service.ts`, query options from `queries.ts`. Never import from `@/constants/mock-api*` directly in components.
+12. **Data layer** - Always go through the service layer: `types.ts` → `service.ts` → `queries.ts`. Components import types from `types.ts`, functions from `service.ts`, query options from `queries.ts`. Toute donnée métier passe par le client cloisonné de l’entreprise.

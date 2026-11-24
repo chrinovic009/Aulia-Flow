@@ -13,7 +13,7 @@ Ne committer ni `.env.local` ni les secrets. Pour un déploiement, la base doit 
 
 La migration conserve les comptes, leurs adresses, noms et rôles. Les comptes existants n’ont pas de mot de passe local. Un administrateur de la machine doit initialiser chaque compte actif depuis PowerShell avec `npm run auth:set-password -- adresse@exemple.com`, puis saisir un mot de passe d’au moins 12 caractères. Cette commande vérifie que la base configurée est locale. Initialisez d’abord le DG; il pourra ensuite créer le Manager.
 
-Sur une base réellement vide, `/auth/sign-up` permet de créer le premier et unique DG. Dès qu’un compte ou une invitation existe, l’inscription est fermée. Le DG crée le Manager; le Manager crée ensuite les autres rôles autorisés. Les comptes et sessions sont stockés dans PostgreSQL. Une invitation fournit un lien à transmettre manuellement, valable 15 minutes, et un PIN de secours affiché une seule fois. Si le lien expire, le PIN permet d’obtenir un nouveau lien local. Aucune fonction d’envoi d’e-mail n’est configurée.
+Sur une base réellement vide, `/auth/sign-up` crée la première entreprise et son DG (administrateur de la plateforme). Dès qu’un compte ou une invitation existe, l’inscription est fermée. Le DG crée le Manager; le Manager crée ensuite les autres rôles autorisés. Les comptes et sessions sont stockés dans PostgreSQL. Une invitation fournit un lien à transmettre manuellement, valable 15 minutes, et un PIN de secours affiché une seule fois. Si le lien expire, le PIN permet d’obtenir un nouveau lien local. Aucune fonction d’envoi d’e-mail n’est configurée.
 
 Les mots de passe sont hachés avec scrypt. Les sessions sont conservées sous forme de hash en base et utilisent un cookie HttpOnly, SameSite=Lax. Les API vérifient la session et le rôle côté serveur; le menu latéral ne constitue pas un contrôle de sécurité.
 
@@ -21,6 +21,6 @@ Les mots de passe sont hachés avec scrypt. Les sessions sont conservées sous f
 
 ## Rôles et données
 
-Les rôles sont `DG`, `MANAGER`, `FINANCE`, `LOGISTICS`, `PRODUCTION`, `MARKETING` et `DEPOT`. Les montants sont conservés en décimal exact, en CDF (franc congolais, affiché `FC`).
+Les rôles sont `DG`, `MANAGER`, `FINANCE`, `LOGISTICS`, `PRODUCTION`, `MARKETING` et `DEPOT`, communs à toutes les entreprises. Chaque entreprise a un seul DG. Les montants sont conservés en décimal exact, dans la devise de référence de l’entreprise (CDF par défaut).
 
-Les écrans métier qui n’ont pas encore été raccordés à leurs API/PostgreSQL peuvent encore contenir des démonstrations du template. Vérifier le module concerné avant de l’utiliser en production.
+Toutes les données métier sont rattachées à une entreprise : voir [multi-entreprise.md](multi-entreprise.md).
