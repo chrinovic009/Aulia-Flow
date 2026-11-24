@@ -17,7 +17,7 @@ interface ProfileEditorProps {
 }
 
 const roleLabels: Record<AppRole, string> = {
-  DG: 'Directeur Général', MANAGER: 'Manager', FINANCE: 'Finance', LOGISTICS: 'Logistique',
+  AULIA: 'Équipe AULIA', DG: 'Directeur Général', MANAGER: 'Manager', FINANCE: 'Finance', LOGISTICS: 'Logistique',
   PRODUCTION: 'Responsable production', MARKETING: 'Marketing', DEPOT: 'Responsable dépôt'
 };
 
