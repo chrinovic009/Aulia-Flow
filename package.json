@@ -26,7 +26,8 @@
     "prepare": "husky",
     "platform:grant": "node node_modules/tsx/dist/cli.mjs prisma/grant-platform-admin.ts",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
-    "intelligence:scan": "node scripts/intelligence-scan.mjs"
+    "intelligence:scan": "node scripts/intelligence-scan.mjs",
+    "db:verify-migration": "node scripts/verify-multi-organization-migration.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.47",
