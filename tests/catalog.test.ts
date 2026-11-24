@@ -61,6 +61,12 @@ describe('espaces de travail', () => {
     assert.equal(homeForRole('DEPOT', commerce), '/dashboard/depot-team/stock');
   });
 
+  it('limite les comptes AULIA à la gestion des entreprises clientes', () => {
+    const groups = buildNavGroups('AULIA', commerce);
+    assert.deepEqual(groups.flatMap((group) => group.items.map((item) => item.url)), ['/dashboard/platform']);
+    assert.equal(homeForRole('AULIA', commerce), '/dashboard/platform');
+  });
+
   it('ajoute l’espace AULIA aux administrateurs de la plateforme seulement', () => {
     assert.ok(buildNavGroups('DG', commerce, { isPlatformAdmin: true }).some((group) => group.label === 'AULIA'));
     assert.ok(!buildNavGroups('DG', commerce).some((group) => group.label === 'AULIA'));

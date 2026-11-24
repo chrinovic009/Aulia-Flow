@@ -15,7 +15,7 @@ import { homeForRole, isPathEnabled, resolvePathAccess, type WorkspaceRole } fro
 const scrypt = promisify(scryptCallback);
 export const SESSION_COOKIE = 'aulia_session';
 const SESSION_DAYS = 7;
-export const APP_ROLES = ['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'] as const;
+export const APP_ROLES = ['AULIA', 'DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
 export function tokenHash(token: string): string {
@@ -62,9 +62,14 @@ async function readSession() {
     where: { tokenHash: tokenHash(token) }, include: { user: { include: { organization: true } } }
   }));
   if (!session || session.expiresAt <= new Date() || !session.user.active) return null;
-  // Une entreprise suspendue n'a plus accès ; les administrateurs AULIA gardent l'accès à la plateforme.
-  if (!session.user.organization.active && !session.user.isPlatformAdmin) return null;
+  // Une entreprise suspendue n'a plus accès ; les comptes AULIA gardent l'accès à la plateforme.
+  if (!session.user.organization.active && !isPlatformUser(session.user)) return null;
   return session;
+}
+
+/** Compte de l'équipe AULIA (ou ancien administrateur de plateforme). */
+export function isPlatformUser(user: { role: string; isPlatformAdmin: boolean }) {
+  return user.role === 'AULIA' || user.isPlatformAdmin;
 }
 
 /** Utilisateur connecté, son entreprise et le client de données de cette entreprise. */
@@ -118,7 +123,7 @@ export async function requireAnyAppRole(allowedRoles: readonly AppRole[]) {
 
 export async function requirePlatformAdmin() {
   const context = await requireTenant();
-  if (!context.user.isPlatformAdmin) notFound();
+  if (!isPlatformUser(context.user)) notFound();
   return context;
 }
 
@@ -147,7 +152,7 @@ export async function authorizeApi(allowedRoles: readonly AppRole[], options: Ap
 export async function authorizePlatformApi(): Promise<{ response: NextResponse } | TenantContext> {
   const session = await readSession();
   if (!session) return { response: NextResponse.json({ error: 'Authentification requise.' }, { status: 401 }) };
-  if (session.passwordChangeOnly || session.user.mustChangePassword || !session.user.isPlatformAdmin) {
+  if (session.passwordChangeOnly || session.user.mustChangePassword || !isPlatformUser(session.user)) {
     return { response: NextResponse.json({ error: 'Réservé aux administrateurs de la plateforme AULIA.' }, { status: 403 }) };
   }
   return toContext(session);
@@ -157,7 +162,7 @@ export async function requirePathAccess(pathname: string) {
   const access = resolvePathAccess(pathname);
   if (!access) notFound();
   const context = await requireTenant();
-  if (access.kind === 'platform' && !context.user.isPlatformAdmin) notFound();
+  if (access.kind === 'platform' && !isPlatformUser(context.user)) notFound();
   if (access.kind === 'role' && context.user.role !== access.role) notFound();
   if (!isPathEnabled(access, context.organization)) notFound();
   return context;

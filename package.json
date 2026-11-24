@@ -24,10 +24,10 @@
     "format": "oxfmt --write . '!**/*.md' '!**/*.mdc' '!**/*.mdx' '!**/*.yml' '!**/*.yaml'",
     "format:check": "oxfmt --check . '!**/*.md' '!**/*.mdc' '!**/*.mdx' '!**/*.yml' '!**/*.yaml'",
     "prepare": "husky",
-    "platform:grant": "node node_modules/tsx/dist/cli.mjs prisma/grant-platform-admin.ts",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "intelligence:scan": "node scripts/intelligence-scan.mjs",
-    "db:verify-migration": "node scripts/verify-multi-organization-migration.mjs"
+    "db:verify-migration": "node scripts/verify-multi-organization-migration.mjs",
+    "platform:create-account": "node node_modules/tsx/dist/cli.mjs prisma/create-platform-account.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.47",

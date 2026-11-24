@@ -27,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = { fullName: authenticated.fullName, email: authenticated.email, role: authenticated.role };
   const workspace = {
     organizationName: organization.name,
-    subtitle: `${roleLabel(role, organization.vocabulary)} · ${SECTORS[organization.sector].label}`,
+    subtitle: role === 'AULIA' ? 'Plateforme AULIA' : `${roleLabel(role, organization.vocabulary)} · ${SECTORS[organization.sector].label}`,
     profilePath: profilePathForRole(role),
     notificationsPath: notificationsPathForRole(role)
   };

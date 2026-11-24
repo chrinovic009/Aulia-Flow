@@ -9,6 +9,7 @@ export const metadata = { title: 'Entreprises clientes · AULIA' };
 export default async function PlatformPage() {
   const { organization: current } = await requirePlatformAdmin();
   const organizations = await rootDb.organization.findMany({
+    where: { isPlatform: false },
     orderBy: { createdAt: 'asc' },
     include: { _count: { select: { appUsers: true, products: true, shipments: true } } }
   });

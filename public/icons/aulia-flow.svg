@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0284c7" />
-      <stop offset="1" stop-color="#075985" />
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <path d="M256 72c-47 70-119 151-119 233a119 119 0 0 0 238 0c0-82-72-163-119-233Z" fill="#fff" />
-  <path d="M184 305c18 18 42 27 72 27s54-9 72-27" fill="none" stroke="#0284c7" stroke-linecap="round" stroke-width="18" />
-  <path d="M201 353c14 11 32 17 55 17s41-6 55-17" fill="none" stroke="#38bdf8" stroke-linecap="round" stroke-width="15" />
-  <circle cx="218" cy="185" r="13" fill="#bae6fd" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 380 380" role="img" aria-label="AULIA Flow">
+<style>:root{--d:#0B2A5B;--m:#1F6FD6;--s:#19B5E6;--g:#E8A317;--gap:#FFFFFF}@media (prefers-color-scheme:dark){:root{--d:#5B8DEF;--m:#3D8BFF;--s:#38C8F2;--g:#F2B636;--gap:#0B1220}}</style>
+<defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="60" y1="60" x2="340" y2="340"><stop offset="0" style="stop-color:var(--d)"/><stop offset="1" style="stop-color:var(--m)"/></linearGradient><linearGradient id="s" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="300" y2="0"><stop offset="0" style="stop-color:var(--m)"/><stop offset="1" style="stop-color:var(--s)"/></linearGradient></defs>
+<path d="M141.9 359.7 A170 170 0 1 1 258.1 359.7" fill="none" stroke="url(#m)" stroke-width="10" stroke-linecap="round"/>
+<path d="M168 292 V152 Q168 124 196 124 H250" fill="none" stroke="url(#m)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M168 202 H222" fill="none" stroke="url(#m)" stroke-width="28" stroke-linecap="round"/>
+<polygon points="244,100 290,124 244,148" fill="url(#m)" stroke="url(#m)" stroke-width="4" stroke-linejoin="round"/><polygon points="216,180 256,202 216,224" fill="url(#m)" stroke="url(#m)" stroke-width="4" stroke-linejoin="round"/>
+<path d="M112 262 C150 318 236 318 296 246" fill="none" style="stroke:var(--gap)" stroke-width="28" stroke-linecap="round"/>
+<path d="M112 262 C150 318 236 318 296 246" fill="none" stroke="url(#s)" stroke-width="14" stroke-linecap="round"/>
+<polyline points="141.9,359.7 162,359.7 178,342 192,352 212,322 228,334 251,302 235,303" fill="none" style="stroke:var(--g)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

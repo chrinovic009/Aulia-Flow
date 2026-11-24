@@ -3,15 +3,15 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'Aulia Flow — Pilotage de production',
+    name: 'AULIA Flow — Intelligence organisationnelle',
     short_name: 'Aulia Flow',
-    description: 'Suivi de la production, des stocks, des ventes et des finances.',
+    description: 'Opérations, stocks, ventes et finances de l’entreprise, avec alertes et prévisions.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'any',
     background_color: '#f8fafc',
-    theme_color: '#075985',
+    theme_color: '#0B2A5B',
     categories: ['business', 'productivity'],
     icons: [
       {

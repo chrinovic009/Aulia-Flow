@@ -20,7 +20,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Paramètres invalides.' }, { status: 400 });
   const existing = await rootDb.organization.findUnique({ where: { id } });
-  if (!existing) return NextResponse.json({ error: 'Entreprise introuvable.' }, { status: 404 });
+  if (!existing || existing.isPlatform) return NextResponse.json({ error: 'Entreprise introuvable.' }, { status: 404 });
   if ('active' in parsed.data && !parsed.data.active && id === access.organization.id)
     return NextResponse.json({ error: 'Vous ne pouvez pas suspendre votre propre entreprise.' }, { status: 409 });
   const data =

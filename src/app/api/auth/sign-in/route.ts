@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   try {
     const { username, password } = parsed.data;
     const user = await db.appUser.findUnique({ where: { username }, include: { organization: { select: { active: true } } } });
-    if (!user?.active || (!user.organization.active && !user.isPlatformAdmin))
+    if (!user?.active || (!user.organization.active && user.role !== 'AULIA' && !user.isPlatformAdmin))
       return NextResponse.json(
         { error: 'Identifiant ou mot de passe/PIN incorrect.' },
         { status: 401 }

@@ -21,7 +21,7 @@ function authorized(request: Request) {
  */
 export async function POST(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: 'Accès refusé.' }, { status: 401 });
-  const organizations = await rootDb.organization.findMany({ where: { active: true } });
+  const organizations = await rootDb.organization.findMany({ where: { active: true, isPlatform: false } });
   const results: { organization: string; insights: number; notifications: number; error?: string }[] = [];
   for (const organization of organizations) {
     const profile = buildOrganizationProfile(organization);

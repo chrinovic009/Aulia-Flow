@@ -664,3 +664,44 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Logo AULIA Flow — couleurs selon le thème et animation de chargement
+   --------------------------------------------------------------------------- */
+.af-logo {
+  --af-deep: #0b2a5b;
+  --af-mid: #1f6fd6;
+  --af-sky: #19b5e6;
+  --af-gold: #e8a317;
+  --af-gap: var(--background, #ffffff);
+}
+.dark .af-logo {
+  /* Sur fond sombre, le bleu nuit devient un bleu lumineux pour rester lisible. */
+  --af-deep: #5b8def;
+  --af-mid: #3d8bff;
+  --af-sky: #38c8f2;
+  --af-gold: #f2b636;
+}
+.af-logo--animated .af-ring { stroke-dashoffset: 981.5; animation: af-ring 3.4s infinite; }
+.af-logo--animated .af-stem { stroke-dashoffset: 271.5; animation: af-stem 3.4s infinite; }
+.af-logo--animated .af-mid { stroke-dashoffset: 86; animation: af-mid 3.4s infinite; }
+.af-logo--animated .af-sw { stroke-dashoffset: 247.3; animation: af-sw 3.4s infinite; }
+.af-logo--animated .af-gold { stroke-dashoffset: 204.7; animation: af-gold 3.4s infinite; }
+.af-logo--animated .af-heads { opacity: 0; animation: af-heads 3.4s infinite; }
+.af-logo--animated .af-all { animation: af-fade 3.4s infinite; }
+@keyframes af-ring { 0% { stroke-dashoffset: 981.5; animation-timing-function: ease-in-out; } 26.47%, 100% { stroke-dashoffset: 0; } }
+@keyframes af-stem { 0%, 8.82% { stroke-dashoffset: 271.5; animation-timing-function: ease-in-out; } 29.41%, 100% { stroke-dashoffset: 0; } }
+@keyframes af-mid { 0%, 14.71% { stroke-dashoffset: 86; animation-timing-function: ease-in-out; } 30.88%, 100% { stroke-dashoffset: 0; } }
+@keyframes af-sw { 0%, 23.53% { stroke-dashoffset: 247.3; animation-timing-function: ease-in-out; } 41.18%, 100% { stroke-dashoffset: 0; } }
+@keyframes af-gold { 0%, 29.41% { stroke-dashoffset: 204.7; animation-timing-function: ease-in-out; } 51.47%, 100% { stroke-dashoffset: 0; } }
+@keyframes af-heads { 0%, 22.06% { opacity: 0; transform: translateX(-14px); animation-timing-function: ease-out; } 30.88%, 100% { opacity: 1; transform: none; } }
+@keyframes af-fade { 0%, 80.88% { opacity: 1; animation-timing-function: ease-in-out; } 89.71%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .af-logo--animated .af-ring,
+  .af-logo--animated .af-stem,
+  .af-logo--animated .af-mid,
+  .af-logo--animated .af-sw,
+  .af-logo--animated .af-gold { animation: none; stroke-dashoffset: 0; }
+  .af-logo--animated .af-heads { animation: none; opacity: 1; transform: none; }
+  .af-logo--animated .af-all { animation: none; }
+}

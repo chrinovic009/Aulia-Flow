@@ -12,6 +12,7 @@ export async function GET() {
   const access = await authorizePlatformApi();
   if ('response' in access) return access.response;
   const organizations = await rootDb.organization.findMany({
+    where: { isPlatform: false },
     orderBy: { createdAt: 'asc' },
     include: { _count: { select: { appUsers: true, products: true, shipments: true } } }
   });

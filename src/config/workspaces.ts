@@ -7,7 +7,7 @@ import type { NavGroup } from '@/types';
  * a besoin : une entreprise qui n'a pas activé le module ne voit ni le menu ni
  * la page (le serveur refuse l'accès, même par l'URL).
  */
-export type WorkspaceRole = 'DG' | 'MANAGER' | 'FINANCE' | 'LOGISTICS' | 'PRODUCTION' | 'MARKETING' | 'DEPOT';
+export type WorkspaceRole = 'AULIA' | 'DG' | 'MANAGER' | 'FINANCE' | 'LOGISTICS' | 'PRODUCTION' | 'MARKETING' | 'DEPOT';
 
 type Page = {
   url: string;
@@ -20,6 +20,11 @@ type Page = {
 const v = (p: OrganizationProfile) => p.vocabulary;
 
 export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; label: (p: OrganizationProfile) => string; pages: Page[] }> = {
+  AULIA: {
+    base: '/dashboard/platform',
+    label: () => 'Plateforme AULIA',
+    pages: [{ url: '/dashboard/platform', icon: 'workspace', title: () => 'Entreprises clientes' }]
+  },
   DG: {
     base: '/dashboard',
     label: () => 'Direction générale',
@@ -142,6 +147,10 @@ export function isPathEnabled(access: PathAccess, profile: OrganizationProfile) 
 /** Menu du rôle, filtré selon les modules de l'entreprise et formulé avec son vocabulaire. */
 export function buildNavGroups(role: WorkspaceRole, profile: OrganizationProfile, options: { isPlatformAdmin?: boolean } = {}): NavGroup[] {
   const workspace = WORKSPACES[role];
+  // Les comptes AULIA n'ont pas d'activité propre : seulement la gestion des entreprises clientes.
+  if (role === 'AULIA') {
+    return [{ label: workspace.label(profile), items: workspace.pages.map((page) => ({ title: page.title(profile), url: page.url, icon: page.icon, isActive: false, items: [] })) }];
+  }
   const groups: NavGroup[] = [
     {
       label: workspace.label(profile),
@@ -154,7 +163,7 @@ export function buildNavGroups(role: WorkspaceRole, profile: OrganizationProfile
       items: [{ title: 'Intelligence', url: '/dashboard/intelligence', icon: 'sparkles', isActive: false, items: [] }]
     }
   ];
-  if (options.isPlatformAdmin) {
+  if (options.isPlatformAdmin && role === 'DG') {
     groups.push({
       label: 'AULIA',
       items: [{ title: 'Entreprises clientes', url: PLATFORM_PATH, icon: 'workspace', isActive: false, items: [] }]

@@ -351,6 +351,7 @@ export function formatMoney(amount: number, currency: CurrencyKey): string {
 
 /** Rôles du catalogue commun et module dont chacun dépend. */
 export const ROLE_MODULE: Record<string, ModuleKey | null> = {
+  AULIA: null,
   DG: null,
   MANAGER: null,
   FINANCE: 'finance',
@@ -363,6 +364,7 @@ export const ROLE_MODULE: Record<string, ModuleKey | null> = {
 export function roleLabel(role: string, vocabulary: Vocabulary): string {
   return (
     {
+      AULIA: 'Équipe AULIA',
       DG: 'Direction générale',
       MANAGER: 'Manager',
       FINANCE: 'Finance',

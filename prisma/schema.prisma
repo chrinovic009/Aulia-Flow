@@ -7,6 +7,8 @@ datasource db {
 }
 
 enum AppRole {
+  /// Compte de l'équipe AULIA : crée les entreprises clientes et leur DG.
+  AULIA
   DG
   MANAGER
   FINANCE
@@ -64,6 +66,8 @@ model Organization {
   vocabulary   Json             @default("{}")
   country      String           @default("CD")
   city         String?
+  /// Organisation interne d'AULIA (comptes de la plateforme), exclue des entreprises clientes.
+  isPlatform   Boolean          @default(false)
   active       Boolean          @default(true)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt

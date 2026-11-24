@@ -44,9 +44,13 @@ npm run db:deploy               # applique les migrations
 npm run dev
 ```
 
-Sur une base vide, `/auth/sign-up` crée la première entreprise (nom et secteur) et son DG, qui devient administrateur de la plateforme.
+Il n’y a pas d’inscription en ligne. La chaîne des comptes est la même que dans Aulia Care :
 
-Sur une base existante, la migration `20261124100000_multi_organization` rattache toutes les données à une entreprise « Entreprise principale » (secteur industrie, tous modules activés) que le DG peut renommer dans **Paramètres de l’entreprise**. Pour donner l’accès à l’espace AULIA à un compte : `npm run platform:grant -- adresse@exemple.com`.
+1. un **compte AULIA** est créé en ligne de commande : `npm run platform:create-account` ;
+2. il ouvre chaque **entreprise cliente** et crée son **DG** (PIN provisoire) depuis **AULIA › Entreprises clientes** ;
+3. le **DG** crée le Manager, et le **Manager** crée les autres comptes de l’entreprise.
+
+Sur une base existante, la migration `20261124100000_multi_organization` rattache toutes les données à une entreprise « Entreprise principale » (secteur industrie, tous modules activés) que le DG peut renommer dans **Paramètres de l’entreprise**.
 
 ## Commandes utiles
 
@@ -57,7 +61,7 @@ Sur une base existante, la migration `20261124100000_multi_organization` rattach
 | `npm test` | Tests automatisés (cloisonnement, secteurs, moteur d’intelligence, qualité) |
 | `npm run typecheck` / `npm run lint` | Vérifications TypeScript et lint |
 | `npm run db:migrate` / `npm run db:deploy` | Migrations Prisma (développement / production) |
-| `npm run platform:grant -- email` | Donner l’accès plateforme AULIA |
+| `npm run platform:create-account` | Créer un compte AULIA (plateforme) |
 | `npm run intelligence:scan` | Lancer l’analyse planifiée de toutes les entreprises |
 
 ## Technique

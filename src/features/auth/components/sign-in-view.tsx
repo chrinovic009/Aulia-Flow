@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useState } from 'react';
+import { AuliaFlowLogo } from '@/components/brand/aulia-flow-logo';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,28 +12,6 @@ export default function SignInViewPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  const [bootstrapStatus, setBootstrapStatus] = useState<'checking' | 'dg-missing' | 'dg-exists'>(
-    'checking'
-  );
-  useEffect(() => {
-    let active = true;
-    fetch('/api/auth/bootstrap', { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Impossible de vérifier le compte DG.');
-        return response.json() as Promise<{ allowed: boolean; dgExists: boolean }>;
-      })
-      .then((data) => {
-        if (!active) return;
-        setBootstrapStatus(data.dgExists ? 'dg-exists' : 'dg-missing');
-        if (data.allowed) router.replace('/auth/sign-up');
-      })
-      .catch(() => {
-        if (active) setBootstrapStatus('dg-exists');
-      });
-    return () => {
-      active = false;
-    };
-  }, [router]);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
@@ -68,8 +46,9 @@ export default function SignInViewPage() {
   return (
     <main className='bg-background flex min-h-screen items-center justify-center px-4'>
       <section className='w-full max-w-md space-y-6 rounded-xl border p-8 shadow-sm'>
-        <div>
-          <h1 className='text-2xl font-semibold'>Connexion à Aulia Flow</h1>
+        <div className='flex flex-col items-center text-center'>
+          <AuliaFlowLogo className='mb-4 size-20' />
+          <h1 className='text-2xl font-semibold'>Connexion à AULIA Flow</h1>
           <p className='text-muted-foreground mt-2 text-sm'>
             Identifiant et mot de passe personnel ou PIN provisoire.
           </p>
@@ -105,16 +84,9 @@ export default function SignInViewPage() {
             {pending ? 'Connexion…' : 'Se connecter'}
           </Button>
         </form>
-        {bootstrapStatus === 'dg-missing' && (
-          <div className='flex flex-col gap-2 text-sm'>
-            <Link
-              className='text-muted-foreground underline underline-offset-4'
-              href='/auth/sign-up'
-            >
-              Première installation : créer le compte DG
-            </Link>
-          </div>
-        )}
+        <p className='text-muted-foreground text-center text-xs'>
+          Pas encore de compte ? Votre entreprise est ouverte par AULIA, puis votre Directeur Général crée les comptes de son équipe.
+        </p>
       </section>
     </main>
   );

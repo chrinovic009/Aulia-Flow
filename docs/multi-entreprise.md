@@ -30,7 +30,7 @@ Un rôle n’est attribuable que si son module est actif (Production → `produc
 
 ## Plateforme AULIA
 
-Les comptes `isPlatformAdmin` voient l’espace **AULIA › Entreprises clientes** (`/dashboard/platform`) : création d’une entreprise et de son DG (PIN provisoire), suspension et réactivation. Une entreprise suspendue ne peut plus se connecter ; ses données sont conservées.
+Les comptes de rôle `AULIA` (créés par `npm run platform:create-account`, rattachés à l’organisation interne `aulia`, marquée `isPlatform`) n’ont qu’un espace : **Entreprises clientes** (`/dashboard/platform`). Ils y créent une entreprise et son DG (PIN provisoire), la suspendent ou la réactivent. Une entreprise suspendue ne peut plus se connecter ; ses données sont conservées. Le DG crée ensuite le Manager, qui crée les autres comptes : il n’existe aucune inscription en ligne.
 
 ## Migration des données existantes
 
