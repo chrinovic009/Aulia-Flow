@@ -11,7 +11,7 @@ import {
 import { requireAppRole, type AppRole } from '@/lib/auth/app-access';
 import { withDatabaseReadRetry } from '@/lib/db';
 import type { TenantDb } from '@/lib/tenant-db';
-import { capitalize, CURRENCIES, formatMoney, type ModuleKey, type OrganizationProfile, type Vocabulary } from '@/lib/organization/catalog';
+import { capitalize, CURRENCIES, formatMoney, type ModuleKey, type Vocabulary } from '@/lib/organization/catalog';
 import { CatalogManager } from './catalog-manager';
 import { EntryForms } from './entry-forms';
 import { SupplyRequestsPanel, type SupplyRequestRow } from './supply-requests-panel';

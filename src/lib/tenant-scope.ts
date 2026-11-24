@@ -141,7 +141,7 @@ export function scopeArgs(model: string, operation: string, args: Args, organiza
   if (GLOBAL_MODELS.has(model)) return args;
   const filter = scopeFilter(model, organizationId);
   if (!filter) throw new TenantScopeError(`Le modèle ${model} n'est pas déclaré dans le cloisonnement par entreprise.`);
-  const next: Data = { ...(args ?? {}) };
+  const next: Data = { ...args };
   const ownsColumn = ORGANIZATION_MODELS.has(model);
 
   if (READ_OR_WRITE_WITH_WHERE.has(operation)) {

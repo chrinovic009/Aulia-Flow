@@ -42,7 +42,7 @@ export function addDays(date: Date, days: number) {
  * de la plus ancienne à la plus récente ; la dernière période se termine à `now`.
  */
 export function bucketSeries(events: readonly { date: Date; value: number }[], now: Date, periods: number, periodDays: number) {
-  const series = new Array<number>(periods).fill(0);
+  const series = Array.from({ length: periods }, () => 0);
   const end = now.getTime();
   for (const event of events) {
     const age = (end - event.date.getTime()) / (periodDays * DAY_MS);
@@ -57,8 +57,8 @@ export function bucketSeries(events: readonly { date: Date; value: number }[], n
  * Renvoie les prévisions pour les `horizon` périodes suivantes, jamais négatives.
  */
 export function holtForecast(series: readonly number[], horizon: number, alpha = 0.5, beta = 0.3) {
-  if (!series.length) return new Array<number>(horizon).fill(0);
-  if (series.length === 1) return new Array<number>(horizon).fill(Math.max(0, series[0]));
+  if (!series.length) return Array.from({ length: horizon }, () => 0);
+  if (series.length === 1) return Array.from({ length: horizon }, () => Math.max(0, series[0]));
   let level = series[0];
   let trend = series[1] - series[0];
   for (let index = 1; index < series.length; index += 1) {

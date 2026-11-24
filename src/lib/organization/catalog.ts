@@ -308,7 +308,7 @@ export function normalizeModules(modules: readonly string[]): ModuleKey[] {
   let changed = true;
   while (changed) {
     changed = false;
-    for (const key of [...enabled]) {
+    for (const key of Array.from(enabled)) {
       for (const required of MODULES[key].requires ?? []) {
         if (!enabled.has(required)) {
           enabled.add(required);

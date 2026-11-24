@@ -451,7 +451,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
         break;
       }
       case 'quality-check': {
-        const input = parsed.data as z.infer<typeof schemas['quality-check']> & { parameters: z.infer<typeof qualityParametersSchema>; result?: 'PENDING' | 'CONFORMING' | 'NON_CONFORMING' };
+        const input = parsed.data as { subject: string; checkedAt?: string; lotId?: string; parameters: z.infer<typeof qualityParametersSchema>; result?: 'PENDING' | 'CONFORMING' | 'NON_CONFORMING'; note?: string };
         if (input.lotId && !(await db.productionLot.findFirst({ where: { id: input.lotId }, select: { id: true } }))) throw new Error('LOT_INTROUVABLE');
         result = await db.qualityCheck.create({
           data: {
