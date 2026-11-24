@@ -108,12 +108,12 @@ export function PlatformOrganizations({ organizations }: { organizations: Platfo
 
       {error && <p role='alert' className='text-destructive text-sm'>{error}</p>}
 
-      <div className='grid gap-4 lg:grid-cols-2'>
+      <div className='af-stagger grid gap-4 lg:grid-cols-2'>
         {organizations.map((organization) => (
           <Card key={organization.id} className={organization.active ? '' : 'opacity-70'}>
             <CardHeader>
               <div className='flex flex-wrap items-center gap-2'>
-                <CardTitle className='break-words'>{organization.name}</CardTitle>
+                <CardTitle className='font-serif text-xl break-words'>{organization.name}</CardTitle>
                 {organization.isCurrent && <Badge variant='secondary'>Votre entreprise</Badge>}
                 {!organization.active && <Badge variant='destructive'>Suspendue</Badge>}
               </div>

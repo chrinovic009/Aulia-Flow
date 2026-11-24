@@ -22,7 +22,7 @@ export function ThemeSelector() {
   return (
     <div className='flex items-center gap-2'>
       <Label htmlFor='theme-selector' className='sr-only'>
-        Theme
+        Thème
       </Label>
       <Select
         items={THEMES.map((theme) => ({ value: theme.value, label: theme.name }))}
@@ -40,14 +40,14 @@ export function ThemeSelector() {
             <Icons.palette />
           </span>
           <span className='text-muted-foreground hidden sm:block'>Thème</span>
-          <SelectValue placeholder='Select a theme' />
+          <SelectValue placeholder='Thème' />
           <Kbd className='hidden lg:inline-flex'>T T</Kbd>
         </SelectTrigger>
         <SelectContent align='end'>
           {THEMES.length > 0 && (
             <>
               <SelectGroup>
-                <SelectLabel>themes</SelectLabel>
+                <SelectLabel>Thèmes AULIA</SelectLabel>
                 {THEMES.map((theme) => (
                   <SelectItem key={theme.name} value={theme.value}>
                     {theme.name}

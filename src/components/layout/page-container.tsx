@@ -6,7 +6,7 @@ function PageSkeleton() {
   return (
     <div
       role='status'
-      aria-label='Loading page'
+      aria-label='Chargement de la page'
       className='flex flex-1 animate-pulse flex-col gap-4 p-4 md:px-6'
     >
       <div className='flex items-center justify-between'>
@@ -45,7 +45,7 @@ export default function PageContainer({
       <div role='status' className='flex flex-1 items-center justify-center p-4 md:px-6'>
         {accessFallback ?? (
           <div className='text-muted-foreground text-center text-lg'>
-            You do not have access to this page.
+            Vous n’avez pas accès à cette page.
           </div>
         )}
       </div>
@@ -68,7 +68,7 @@ export default function PageContainer({
           {pageHeaderAction && <div className='w-full sm:w-auto sm:shrink-0'>{pageHeaderAction}</div>}
         </div>
       )}
-      <div className='min-w-0 w-full'>{content}</div>
+      <div className='af-rise af-rise-delay min-w-0 w-full'>{content}</div>
     </div>
   );
 }

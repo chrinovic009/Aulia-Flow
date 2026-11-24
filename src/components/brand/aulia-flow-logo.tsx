@@ -33,6 +33,7 @@ export function AuliaFlowLogo({
       aria-label={title || undefined}
       className={cn('af-logo', animated && 'af-logo--animated', className)}
       style={surface ? ({ '--af-gap': surface } as React.CSSProperties) : undefined}
+      data-surface={surface ? 'fixed' : undefined}
       aria-hidden={title ? undefined : true}
     >
       <defs>

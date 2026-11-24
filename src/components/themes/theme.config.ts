@@ -1,48 +1,9 @@
-/**
- * Default theme that loads when no user preference is set
- * Change this value to set a different default theme
- */
-export const DEFAULT_THEME = 'vercel';
+/** Thème appliqué tant que l'utilisateur n'en a pas choisi un autre. */
+export const DEFAULT_THEME = 'aulia-royal';
 
+/** Thèmes AULIA : chacun existe en clair et en sombre. */
 export const THEMES = [
-  {
-    name: 'Claude',
-    value: 'claude'
-  },
-  {
-    name: 'Discord',
-    value: 'discord'
-  },
-  {
-    name: 'Supabase',
-    value: 'supabase'
-  },
-  {
-    name: 'Vercel',
-    value: 'vercel'
-  },
-  {
-    name: 'Mono',
-    value: 'mono'
-  },
-  {
-    name: 'Notebook',
-    value: 'notebook'
-  },
-  {
-    name: 'Light Green',
-    value: 'light-green'
-  },
-  {
-    name: 'Zen',
-    value: 'zen'
-  },
-  {
-    name: 'Astro Vista',
-    value: 'astro-vista'
-  },
-  {
-    name: 'WhatsApp',
-    value: 'whatsapp'
-  }
+  { name: 'AULIA Royal', value: 'aulia-royal' },
+  { name: 'AULIA Noir', value: 'aulia-noir' },
+  { name: 'AULIA Ivoire', value: 'aulia-ivoire' }
 ];

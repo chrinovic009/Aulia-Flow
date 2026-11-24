@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { AuliaFlowLogo } from '@/components/brand/aulia-flow-logo';
+import { AuthBrandPanel } from './auth-brand-panel';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,49 +44,38 @@ export default function SignInViewPage() {
     }
   }
   return (
-    <main className='bg-background flex min-h-screen items-center justify-center px-4'>
-      <section className='w-full max-w-md space-y-6 rounded-xl border p-8 shadow-sm'>
-        <div className='flex flex-col items-center text-center'>
-          <AuliaFlowLogo className='mb-4 size-20' />
-          <h1 className='text-2xl font-semibold'>Connexion à AULIA Flow</h1>
-          <p className='text-muted-foreground mt-2 text-sm'>
-            Identifiant et mot de passe personnel ou PIN provisoire.
+    <main className='bg-background grid min-h-dvh lg:grid-cols-[1.05fr_1fr]'>
+      <AuthBrandPanel />
+      <section className='flex items-center justify-center px-4 py-8 sm:px-8'>
+        <div className='af-rise w-full max-w-md space-y-7 rounded-2xl border bg-card p-6 shadow-xl sm:p-8'>
+          <div className='space-y-2'>
+            <p className='text-xs font-medium tracking-[0.2em] text-[color:var(--gold)] uppercase'>Espace sécurisé</p>
+            <h1 className='font-serif text-3xl font-semibold tracking-tight'>Connexion</h1>
+            <span aria-hidden className='af-gold-rule block' />
+            <p className='text-muted-foreground text-sm'>Identifiant et mot de passe personnel, ou PIN provisoire.</p>
+          </div>
+          <form className='space-y-4' onSubmit={submit}>
+            <div className='space-y-2'>
+              <Label htmlFor='username'>Nom d’utilisateur</Label>
+              <Input id='username' className='h-11' autoComplete='username' required value={username} onChange={(e) => setUsername(e.target.value)} />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='password'>Mot de passe ou PIN provisoire</Label>
+              <Input id='password' className='h-11' type='password' autoComplete='current-password' required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            {error && (
+              <p role='alert' className='text-destructive bg-destructive/10 rounded-md px-3 py-2 text-sm'>
+                {error}
+              </p>
+            )}
+            <Button type='submit' className='h-11 w-full text-base' disabled={pending}>
+              {pending ? 'Connexion…' : 'Se connecter'}
+            </Button>
+          </form>
+          <p className='text-muted-foreground border-t pt-5 text-center text-xs leading-relaxed'>
+            Pas encore de compte ? Votre entreprise est ouverte par AULIA, puis votre Directeur Général crée les comptes de son équipe.
           </p>
         </div>
-        <form className='space-y-4' onSubmit={submit}>
-          <div className='space-y-2'>
-            <Label htmlFor='username'>Nom d’utilisateur</Label>
-            <Input
-              id='username'
-              autoComplete='username'
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </div>
-          <div className='space-y-2'>
-            <Label htmlFor='password'>Mot de passe ou PIN provisoire</Label>
-            <Input
-              id='password'
-              type='password'
-              autoComplete='current-password'
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-          {error && (
-            <p role='alert' className='text-destructive text-sm'>
-              {error}
-            </p>
-          )}
-          <Button type='submit' className='w-full' disabled={pending}>
-            {pending ? 'Connexion…' : 'Se connecter'}
-          </Button>
-        </form>
-        <p className='text-muted-foreground text-center text-xs'>
-          Pas encore de compte ? Votre entreprise est ouverte par AULIA, puis votre Directeur Général crée les comptes de son équipe.
-        </p>
       </section>
     </main>
   );

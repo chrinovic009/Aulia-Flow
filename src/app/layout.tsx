@@ -12,8 +12,8 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import '../styles/globals.css';
 
 const META_THEME_COLORS = {
-  light: '#ffffff',
-  dark: '#09090b'
+  light: '#fbf9f4',
+  dark: '#0b1222'
 };
 
 const appUrl =

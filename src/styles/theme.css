@@ -1,14 +1,7 @@
-/* Import individual theme files */
-@import './themes/claude.css';
-@import './themes/discord.css';
-@import './themes/supabase.css';
-@import './themes/vercel.css';
-@import './themes/mono.css';
-@import './themes/notebook.css';
-@import './themes/light-green.css';
-@import './themes/zen.css';
-@import './themes/astro-vista.css';
-@import './themes/whatsapp.css';
+/* Thèmes AULIA */
+@import './themes/aulia-royal.css';
+@import './themes/aulia-noir.css';
+@import './themes/aulia-ivoire.css';
 
 body {
   @apply overscroll-none;

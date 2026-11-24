@@ -29,7 +29,7 @@ export function InsightList({ insights, vocabulary, compact = false }: { insight
     return <p className='text-muted-foreground text-sm'>Aucune anomalie détectée sur les données récentes.</p>;
   }
   return (
-    <div className={compact ? 'grid gap-3 lg:grid-cols-2' : 'grid gap-3 xl:grid-cols-2'}>
+    <div className={`af-stagger grid gap-3 ${compact ? 'lg:grid-cols-2' : 'xl:grid-cols-2'}`}>
       {insights.map((insight) => (
         <Card key={insight.key} className={`min-w-0 ${severityStyle[insight.severity]}`}>
           <CardHeader className='space-y-2'>
@@ -37,7 +37,7 @@ export function InsightList({ insights, vocabulary, compact = false }: { insight
               <Badge variant={badgeVariant[insight.severity]}>{SEVERITY_LABELS[insight.severity]}</Badge>
               <Badge variant='outline'>{categories[insight.category]}</Badge>
             </div>
-            <CardTitle className='text-base break-words'>{insight.title}</CardTitle>
+            <CardTitle className='font-serif text-lg break-words'>{insight.title}</CardTitle>
             <CardDescription className='break-words'>{insight.detail}</CardDescription>
           </CardHeader>
           <CardContent className='space-y-2 text-sm'>

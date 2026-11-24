@@ -4,8 +4,8 @@ import { useTheme } from '@/components/themes/theme-provider';
 import { useEffect } from 'react';
 
 const THEME_COLORS = {
-  light: '#ffffff',
-  dark: '#09090b'
+  light: '#fbf9f4',
+  dark: '#0b1222'
 };
 
 export function ThemeColorSync() {

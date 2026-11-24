@@ -16,7 +16,7 @@ export default function SearchInput() {
         <Icons.search className='h-4 w-4 sm:mr-2' />
         <span className='hidden sm:inline'>Rechercher…</span>
         <kbd className='bg-muted pointer-events-none absolute top-[0.3rem] right-[0.3rem] hidden h-6 items-center gap-1 rounded border px-1.5 font-mono text-[10px] font-medium opacity-100 select-none lg:flex'>
-          <span className='text-xs'>⌘</span>K
+          <span className='text-xs'>Ctrl</span>K
         </kbd>
       </Button>
     </div>

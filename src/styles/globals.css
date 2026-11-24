@@ -675,7 +675,7 @@
   --af-gold: #e8a317;
   --af-gap: var(--background, #ffffff);
 }
-.dark .af-logo {
+.dark .af-logo:not([data-surface='fixed']) {
   /* Sur fond sombre, le bleu nuit devient un bleu lumineux pour rester lisible. */
   --af-deep: #5b8def;
   --af-mid: #3d8bff;
@@ -704,4 +704,142 @@
   .af-logo--animated .af-gold { animation: none; stroke-dashoffset: 0; }
   .af-logo--animated .af-heads { animation: none; opacity: 1; transform: none; }
   .af-logo--animated .af-all { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Identité AULIA : or, typographie, profondeur et mouvement
+   --------------------------------------------------------------------------- */
+:root {
+  --gold: oklch(0.76 0.15 75);
+  --gold-soft: oklch(0.93 0.05 85);
+  --gold-foreground: oklch(0.22 0.05 262);
+  --af-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@theme inline {
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-foreground: var(--gold-foreground);
+}
+
+/* Fond de l'espace de travail : un halo doré très discret. */
+[data-slot='sidebar-inset'] {
+  background-image:
+    radial-gradient(60rem 30rem at 100% -10%, color-mix(in oklch, var(--gold) 9%, transparent), transparent 70%),
+    radial-gradient(40rem 24rem at -10% 110%, color-mix(in oklch, var(--primary) 6%, transparent), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Filet doré sous les titres de page. */
+.af-gold-rule {
+  width: 3.5rem;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), color-mix(in oklch, var(--gold) 15%, transparent));
+}
+
+/* Cartes : relief au survol (uniquement avec une souris). */
+@media (hover: hover) {
+  [data-slot='card']:hover {
+    box-shadow: var(--shadow-md);
+    --tw-ring-color: color-mix(in oklch, var(--gold) 35%, transparent);
+  }
+}
+
+/* Indicateurs : liseré doré en tête de carte. */
+.af-metric {
+  position: relative;
+}
+.af-metric::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--gold), transparent 80%);
+  opacity: 0.85;
+}
+
+/* Menu latéral : barre dorée sur l'entrée active. */
+[data-slot='sidebar-menu-button'] {
+  position: relative;
+  transition: background-color 0.2s var(--af-ease), color 0.2s var(--af-ease), padding 0.2s var(--af-ease);
+}
+[data-slot='sidebar-menu-button'][data-active]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--gold);
+  box-shadow: 0 0 10px color-mix(in oklch, var(--gold) 60%, transparent);
+}
+[data-slot='sidebar-group-label'] {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+}
+
+/* Boutons principaux : légère profondeur et réaction au clic. */
+[data-slot='button'] {
+  transition: transform 0.15s var(--af-ease), box-shadow 0.2s var(--af-ease), background-color 0.2s var(--af-ease), color 0.2s var(--af-ease);
+}
+[data-slot='button']:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* Champs : anneau doré au focus. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 35%, transparent);
+  border-color: var(--ring);
+}
+
+/* Apparition douce du contenu des pages, puis des cartes en cascade. */
+@keyframes af-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.af-rise { animation: af-rise 0.55s var(--af-ease) both; }
+.af-rise-delay { animation-delay: 0.08s; }
+.af-stagger > * { animation: af-rise 0.5s var(--af-ease) both; }
+.af-stagger > *:nth-child(2) { animation-delay: 0.05s; }
+.af-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+.af-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+.af-stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.af-stagger > *:nth-child(n + 6) { animation-delay: 0.25s; }
+
+/* Écran de connexion : panneau royal. */
+.af-royal-panel {
+  background:
+    radial-gradient(40rem 26rem at 85% 10%, color-mix(in oklch, var(--gold) 22%, transparent), transparent 65%),
+    radial-gradient(36rem 30rem at 0% 100%, oklch(0.45 0.16 258 / 0.55), transparent 70%),
+    linear-gradient(160deg, oklch(0.2 0.07 262), oklch(0.13 0.04 262));
+}
+.af-royal-panel .af-logo {
+  --af-deep: #eaf0ff;
+  --af-mid: #8fb4ff;
+  --af-sky: #5fd3f5;
+  --af-gold: #f0b93a;
+  --af-gap: oklch(0.17 0.06 262);
+}
+.af-shimmer-gold {
+  background: linear-gradient(100deg, var(--gold) 20%, oklch(0.92 0.08 90) 45%, var(--gold) 70%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: af-shimmer 6s linear infinite;
+}
+@keyframes af-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-rise,
+  .af-stagger > *,
+  .af-shimmer-gold { animation: none !important; }
 }

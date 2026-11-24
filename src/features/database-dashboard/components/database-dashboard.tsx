@@ -1769,12 +1769,12 @@ export async function DatabaseRoleDashboard({
         {canViewSupplyRequests && (
           <SupplyRequestsPanel requests={supplyRequestRows} canManage={requiredRole === 'DEPOT'} vocabulary={t} />
         )}
-        <div className='grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4'>
+        <div className='af-stagger grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4'>
           {data.metrics.map((item) => (
-            <Card key={item.label} className='min-w-0'>
+            <Card key={item.label} className='af-metric min-w-0'>
               <CardHeader>
                 <CardDescription>{item.label}</CardDescription>
-                <CardTitle className='break-words text-xl tabular-nums sm:text-2xl'>{item.value}</CardTitle>
+                <CardTitle className='font-serif text-2xl font-semibold break-words tabular-nums sm:text-[1.7rem]'>{item.value}</CardTitle>
               </CardHeader>
               <CardContent className='text-muted-foreground break-words text-sm'>{item.detail}</CardContent>
             </Card>
@@ -1783,8 +1783,8 @@ export async function DatabaseRoleDashboard({
         {data.sections.map((item) => (
           <Card key={item.title} className='min-w-0'>
             <CardHeader>
-              <CardTitle>{item.title}</CardTitle>
-              <CardDescription>Données enregistrées</CardDescription>
+              <CardTitle className='font-serif text-lg'>{item.title}</CardTitle>
+              <CardDescription>{item.rows.length ? `${item.rows.length} enregistrement(s)` : 'Aucun enregistrement'}</CardDescription>
             </CardHeader>
             <CardContent className='min-w-0 px-3 sm:px-6'>
               <div className='space-y-3 lg:hidden'>
@@ -1801,7 +1801,7 @@ export async function DatabaseRoleDashboard({
               </div>
               <div className='hidden w-full min-w-0 overflow-x-auto lg:block'>
                 <Table className='min-w-max'>
-                  <TableHeader>
+                  <TableHeader className='bg-muted/60'>
                     <TableRow>
                       {item.headers.map((header) => (
                         <TableHead key={header}>{header}</TableHead>
@@ -1812,7 +1812,7 @@ export async function DatabaseRoleDashboard({
                     {item.rows.map((row, index) => (
                       <TableRow key={`${item.title}-${index}`}>
                         {row.map((value, cellIndex) => (
-                          <TableCell key={`${index}-${cellIndex}`}>{value || '—'}</TableCell>
+                          <TableCell key={`${index}-${cellIndex}`} className={cellIndex === 0 ? 'font-medium' : undefined}>{value || '—'}</TableCell>
                         ))}
                       </TableRow>
                     ))}

@@ -27,23 +27,23 @@ export default async function IntelligencePage() {
       pageDescription={`Alertes, anomalies et prévisions calculées sur les données de ${organization.name}. Chaque alerte explique ce qui a été observé et quoi faire.`}
     >
       <div className='w-full min-w-0 space-y-4'>
-        <div className='grid gap-3 sm:grid-cols-3'>
-          <Card>
+        <div className='af-stagger grid grid-cols-3 gap-2 sm:gap-3'>
+          <Card className='af-metric'>
             <CardHeader>
               <CardDescription>Critiques</CardDescription>
-              <CardTitle className='text-2xl tabular-nums'>{counts.critical}</CardTitle>
+              <CardTitle className='font-serif text-2xl font-semibold tabular-nums sm:text-3xl'>{counts.critical}</CardTitle>
             </CardHeader>
           </Card>
-          <Card>
+          <Card className='af-metric'>
             <CardHeader>
               <CardDescription>À surveiller</CardDescription>
-              <CardTitle className='text-2xl tabular-nums'>{counts.warning}</CardTitle>
+              <CardTitle className='font-serif text-2xl font-semibold tabular-nums sm:text-3xl'>{counts.warning}</CardTitle>
             </CardHeader>
           </Card>
-          <Card>
+          <Card className='af-metric'>
             <CardHeader>
               <CardDescription>Informations</CardDescription>
-              <CardTitle className='text-2xl tabular-nums'>{counts.info}</CardTitle>
+              <CardTitle className='font-serif text-2xl font-semibold tabular-nums sm:text-3xl'>{counts.info}</CardTitle>
             </CardHeader>
           </Card>
         </div>

@@ -9,7 +9,8 @@ import { NotificationCenter } from '@/features/notifications/components/notifica
 
 export default function Header() {
   return (
-    <header className='bg-background/60 sticky top-0 z-20 flex h-14 min-w-0 shrink-0 items-center justify-between gap-1 backdrop-blur-md sm:h-16 md:h-14'>
+    <header className='bg-background/70 supports-[backdrop-filter]:bg-background/55 sticky top-0 z-20 flex h-14 min-w-0 shrink-0 items-center justify-between gap-1 border-b border-border/60 backdrop-blur-xl sm:h-16 md:h-14'>
+      <span aria-hidden className='pointer-events-none absolute inset-x-0 -bottom-px h-px bg-gradient-to-r from-transparent via-[color:var(--gold)]/50 to-transparent' />
       <div className='flex min-w-0 flex-1 items-center gap-1 px-2 sm:gap-2 sm:px-4'>
         <SidebarTrigger className='-ml-1' />
         <Separator orientation='vertical' className='mr-1 h-4 shrink-0 data-vertical:self-center sm:mr-2' />
