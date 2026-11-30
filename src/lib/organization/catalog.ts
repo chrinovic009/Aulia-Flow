@@ -22,7 +22,8 @@ export const MODULE_KEYS = [
   'marketing',
   'teams',
   'purchasing',
-  'registers'
+  'registers',
+  'anima'
 ] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
@@ -78,6 +79,11 @@ export const MODULES: Record<ModuleKey, { label: string; description: string; re
   registers: {
     label: 'Registres sur mesure',
     description: 'Vos propres fiches et champs : patients, élèves, chambres, biens, contrats, dossiers… pour toute activité.'
+  },
+  anima: {
+    label: 'ANIMA — assistante d’intelligence',
+    description:
+      'Questions et demandes en langage courant, à l’écrit ou à la voix, limitées au rôle de chacun ; toute saisie préparée par ANIMA attend la confirmation de la personne. Les questions et les chiffres utiles à la réponse sont traités par le moteur de langage d’ANIMA.'
   }
 };
 

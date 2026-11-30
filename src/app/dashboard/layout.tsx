@@ -10,6 +10,8 @@ import { requirePathAccess } from '@/lib/auth/app-access';
 import { buildNavGroups, notificationsPathForRole, profilePathForRole, type WorkspaceRole } from '@/config/workspaces';
 import { roleLabel, SECTORS } from '@/lib/organization/catalog';
 import { canViewRegister } from '@/lib/registers/access';
+import { AnimaFlow } from '@/features/anima/components/anima-flow';
+import { animaEnabled } from '@/lib/anima/scope';
 
 export const metadata: Metadata = {
   title: 'Aulia Flow · Intelligence organisationnelle',
@@ -57,6 +59,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {children}
             <InfoSidebar side='right' />
           </InfobarProvider>
+          {animaEnabled(role, organization.modules) && (
+            <AnimaFlow
+              userId={authenticated.id}
+              firstName={authenticated.fullName.split(' ')[0] ?? ''}
+              role={role}
+              organizationName={organization.name}
+              modules={organization.modules}
+            />
+          )}
         </SidebarInset>
       </SidebarProvider>
     </KBar>

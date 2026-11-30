@@ -9,6 +9,7 @@ Aulia Flow — intelligence organisationnelle d’AULIA, multi-entreprises et mu
 - **[docs/themes.md](./docs/themes.md)** — Theme system: OKLCH colors, adding themes, font config
 - **[docs/multi-entreprise.md](./docs/multi-entreprise.md)** — Entreprises, cloisonnement, secteurs, modules, vocabulaire
 - **[docs/intelligence.md](./docs/intelligence.md)** — Moteur d’alertes et de prévisions
+- **[docs/anima.md](./docs/anima.md)** — ANIMA : lecture, recherche et actions confirmées par l’utilisateur, par rôle et module
 - **[docs/nav-rbac.md](./docs/nav-rbac.md)** — Navigation RBAC and PostgreSQL session authorization
 - **[docs/postgresql-prisma-rbac.md](./docs/postgresql-prisma-rbac.md)** — PostgreSQL, local authentication, roles, and migrations
 - **[docs/socle-universel.md](./docs/socle-universel.md)** — Registres sur mesure, facturation de services, achats, secteurs, mode hors ligne

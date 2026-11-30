@@ -28,4 +28,4 @@ Elles sont publiées quand quelqu’un ouvre la page Intelligence et par l’ana
 
 ## Branchement avec ANIMA
 
-Le moteur renvoie des objets structurés (`IntelligenceReport`) prêts à être consommés par un agent : situation, gravité, rôles concernés, recommandation et lien vers le module.
+Le moteur renvoie des objets structurés (`IntelligenceReport`) prêts à être consommés par un agent : situation, gravité, rôles concernés, recommandation et lien vers le module. ANIMA les utilise via l’outil `alertes` (voir [anima.md](anima.md)).

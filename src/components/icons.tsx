@@ -87,12 +87,20 @@ import {
   IconUsers,
   IconVideo,
   IconCrown,
-  IconX
+  IconX,
+  IconMicrophone,
+  IconPlayerStopFilled,
+  IconVolume,
+  IconVolumeOff
 } from '@tabler/icons-react';
 
 export type Icon = React.ComponentType<IconProps>;
 
 export const Icons = {
+  microphone: IconMicrophone,
+  stop: IconPlayerStopFilled,
+  volume: IconVolume,
+  volumeOff: IconVolumeOff,
   // General
   alertCircle: IconAlertCircle,
   warning: IconAlertTriangle,
