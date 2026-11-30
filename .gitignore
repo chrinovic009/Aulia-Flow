@@ -51,3 +51,6 @@ next-env.d.ts
 /backups/
 # Fichier temporaire de synchronisation
 /.claude-sync.tgz
+
+# Bac à sable de test (identifiants jetables)
+.e2e-sandbox.json
