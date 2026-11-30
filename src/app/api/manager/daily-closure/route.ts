@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { formatMoney } from '@/lib/organization/catalog';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const inputSchema = z.object({ businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), justification: z.string().trim().max(1000).optional() });
 const paymentModes = ['CASH', 'BANK_TRANSFER', 'MPESA', 'ORANGE_MONEY', 'AIRTEL_MONEY'] as const;
@@ -15,7 +16,7 @@ export async function GET() {
   return NextResponse.json(closures, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const access = await authorizeApi(['MANAGER']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -82,4 +83,11 @@ export async function POST(request: Request) {
     const text = reason.startsWith('COMPTAGES_MANQUANTS:') ? `Comptage dépôt manquant : ${reason.slice(20)}.` : reason.startsWith('CAISSES_MANQUANTES:') ? `Clôture de caisse manquante : ${reason.slice(18)}.` : reason.startsWith('JUSTIFICATION_DEPOT_REQUISE:') ? `Le dépôt doit justifier l'écart négatif : ${reason.slice(28)}.` : reason === 'JUSTIFICATION_MANAGER_REQUISE' ? 'Les écarts doivent être justifiés par le Manager.' : reason === 'JOUR_DEJA_CLOTURE' ? 'Cette journée est déjà clôturée.' : 'La clôture opérationnelle a échoué.';
     return NextResponse.json({ error: text }, { status });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'daily-closure', () => handlePOST(request));
 }

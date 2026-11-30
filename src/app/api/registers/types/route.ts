@@ -20,7 +20,7 @@ const createSchema = z.union([z.object({ templateKey: z.string().min(1) }).stric
 
 /** Création d'un registre par le DG, à partir de zéro ou d'un modèle. */
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG'], { anyModule: ['registers'] });
+  const access = await authorizeApi(['DG'], { anyModule: ['registers'], strictRole: true });
   if ('response' in access) return access.response;
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Registre invalide.', details: z.flattenError(parsed.error) }, { status: 400 });

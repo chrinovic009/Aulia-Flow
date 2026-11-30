@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const lotInput = z.object({
   productId: z.string().min(1),
@@ -30,7 +31,7 @@ export async function GET() {
   return NextResponse.json(lots, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const access = await authorizeApi(['PRODUCTION']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -102,4 +103,11 @@ export async function POST(request: Request) {
     if (message === 'BONBONNES_VIDES_INSUFFISANTES') return NextResponse.json({ error: 'Le stock d’emballages vides réutilisables est insuffisant pour ce conditionnement.' }, { status: 409 });
     return NextResponse.json({ error: 'La création du lot a échoué.' }, { status: 409 });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'production-lots', () => handlePOST(request));
 }

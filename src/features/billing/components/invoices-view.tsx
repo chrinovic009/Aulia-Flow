@@ -1,12 +1,16 @@
 import PageContainer from '@/components/layout/page-container';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requirePathAccess } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
 import { formatMoney } from '@/lib/organization/catalog';
 import { InvoiceComposer, type InvoiceRow } from './invoice-composer';
+import { RatesCard } from '@/features/finance/components/rates-card';
+import { latestRates } from '@/lib/finance/rates';
 
 /** Facturation : factures de services et de ventes, soldes, nouvelle facture. */
 export async function InvoicesView({ path }: { path: string }) {
-  const { db, organization } = await requirePathAccess(path);
+  const { db, organization, user } = await requirePathAccess(path);
+  const rates = await latestRates(db);
   const [invoices, customers, products] = await Promise.all([
     db.invoice.findMany({ include: { customer: { select: { name: true } }, lines: true }, orderBy: { issuedAt: 'desc' }, take: 300 }),
     db.customer.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 2000 }),
@@ -14,6 +18,7 @@ export async function InvoicesView({ path }: { path: string }) {
       ? db.product.findMany({ where: { active: true }, select: { id: true, name: true, format: true }, orderBy: { name: 'asc' } })
       : Promise.resolve([])
   ]);
+  const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
   const money = (n: number) => formatMoney(n, organization.currency);
   const billed = invoices.reduce((sum, invoice) => sum + invoice.subtotal.toNumber(), 0);
   const due = invoices.reduce((sum, invoice) => sum + Math.max(0, invoice.subtotal.toNumber() - invoice.paidAmount.toNumber()), 0);
@@ -50,11 +55,13 @@ export async function InvoicesView({ path }: { path: string }) {
             </Card>
           ))}
         </div>
+        <RatesCard base={organization.currency} rates={rates} canEdit={user.role === 'DG' || user.role === 'FINANCE'} />
         <InvoiceComposer
           invoices={rows}
           customers={customers.map((customer) => ({ value: customer.id, label: customer.name }))}
           products={products.map((product) => ({ value: product.id, label: `${product.name} — ${product.format}` }))}
           currency={organization.currency}
+          vat={org?.vatRegistered ? Number(org.vatRate) : 0}
         />
       </div>
     </PageContainer>

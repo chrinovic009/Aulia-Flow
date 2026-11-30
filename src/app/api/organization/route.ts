@@ -6,14 +6,14 @@ import { cleanVocabulary, organizationSettingsSchema } from '@/lib/organization/
 
 /** Paramètres de l'entreprise du DG connecté. */
 export async function GET() {
-  const access = await authorizeApi(['DG']);
+  const access = await authorizeApi(['DG'], { strictRole: true });
   if ('response' in access) return access.response;
   const organization = await rootDb.organization.findUnique({ where: { id: access.organization.id } });
   return NextResponse.json({ organization, profile: access.organization });
 }
 
 export async function PATCH(request: Request) {
-  const access = await authorizeApi(['DG']);
+  const access = await authorizeApi(['DG'], { strictRole: true });
   if ('response' in access) return access.response;
   const parsed = organizationSettingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Paramètres invalides.', details: parsed.error.flatten() }, { status: 400 });

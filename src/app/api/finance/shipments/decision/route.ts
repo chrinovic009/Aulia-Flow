@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const schema = z.object({
   shipmentId: z.string().min(1),
@@ -10,7 +11,7 @@ const schema = z.object({
   note: z.string().trim().max(500).optional()
 });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const access = await authorizeApi(['FINANCE']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -93,4 +94,11 @@ export async function POST(request: Request) {
     if (!messages[reason]) console.error('Échec décision Finance sur bon de sortie:', error);
     return NextResponse.json({ error: messages[reason] ?? 'La décision Finance a échoué.' }, { status: 409 });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'shipments-decision', () => handlePOST(request));
 }

@@ -1,6 +1,7 @@
 import PageContainer from '@/components/layout/page-container';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requirePathAccess } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
 import { formatMoney } from '@/lib/organization/catalog';
 import { PurchasesBoard, type OrderRow } from './purchases-board';
 
@@ -18,6 +19,7 @@ export async function PurchasesView({ path }: { path: string }) {
     inventory ? db.material.findMany({ where: { active: true }, select: { id: true, name: true, unit: true }, orderBy: { name: 'asc' } }) : Promise.resolve([]),
     inventory ? db.product.findMany({ where: { active: true }, select: { id: true, name: true, format: true }, orderBy: { name: 'asc' } }) : Promise.resolve([])
   ]);
+  const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
   const money = (n: number) => formatMoney(n, organization.currency);
   const rows: OrderRow[] = orders.map((order) => ({
     id: order.id,
@@ -60,6 +62,7 @@ export async function PurchasesView({ path }: { path: string }) {
         </div>
         <PurchasesBoard
           role={user.role}
+          vat={org?.vatRegistered ? Number(org.vatRate) : 0}
           currency={organization.currency}
           orders={rows}
           suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, category: s.category ?? '', phone: s.phone ?? '', email: s.email ?? '', active: s.active }))}

@@ -34,6 +34,8 @@ export const purchaseOrderSchema = z.object({
   expectedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   note: z.string().trim().max(500).optional(),
   lines: linesSchema,
+  /** Ajouter la TVA récupérable aux prix hors taxes */
+  applyVat: z.boolean().optional(),
   clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional()
 });
 

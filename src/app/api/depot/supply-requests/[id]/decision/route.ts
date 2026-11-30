@@ -2,10 +2,11 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const decisionSchema = z.object({ decision: z.enum(['FULFILL', 'REJECT']) });
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: Request, context: { params: Promise<{ id: string }> }) {
   const access = await authorizeApi(['DEPOT']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -82,4 +83,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!messages[reason]) console.error('Échec du traitement d’une demande d’intrant:', error);
     return NextResponse.json({ error: messages[reason] ?? 'Le traitement de la demande a échoué.' }, { status: messages[reason] ? 409 : 500 });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'supply-decision', () => handlePOST(request, context));
 }

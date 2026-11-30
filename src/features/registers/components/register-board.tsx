@@ -71,14 +71,14 @@ export function RegisterBoard({ register, currency, canEdit, initialEntries }: P
           setEntries((rows) => [entry, ...rows.filter((row) => row.id !== entry.id)]);
         } else return showServerError(result.json);
       } else if (editing) {
-        const response = await fetch(`/api/registers/entries/${editing.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: local.data })
-        });
-        const json = await response.json().catch(() => ({}));
-        if (!response.ok) return showServerError(json);
-        setEntries((rows) => rows.map((row) => (row.id === json.entry.id ? json.entry : row)));
+        const result = await submitOrQueue({ url: `/api/registers/entries/${editing.id}`, method: 'PATCH', body: { data: local.data }, label: `${register.name} : modification` });
+        if (result.status === 'queued') {
+          setEntries((rows) => rows.map((row) => (row.id === editing.id ? { ...row, data: local.data, pending: true } : row)));
+        } else if (!result.ok) return showServerError(result.json);
+        else {
+          const { entry } = result.json as { entry: RegisterEntryRow };
+          setEntries((rows) => rows.map((row) => (row.id === entry.id ? entry : row)));
+        }
       }
       setEditing(null);
       router.refresh();
@@ -97,8 +97,8 @@ export function RegisterBoard({ register, currency, canEdit, initialEntries }: P
 
   async function remove(entry: RegisterEntryRow) {
     if (!window.confirm(`Supprimer définitivement « ${entry.title} » ?`)) return;
-    const response = await fetch(`/api/registers/entries/${entry.id}`, { method: 'DELETE' });
-    if (response.ok) {
+    const result = await submitOrQueue({ url: `/api/registers/entries/${entry.id}`, method: 'DELETE', body: {}, label: `${register.name} : suppression` });
+    if (result.status === 'queued' || result.ok) {
       setEntries((rows) => rows.filter((row) => row.id !== entry.id));
       setEditing(null);
     } else setMessage('Suppression refusée.');

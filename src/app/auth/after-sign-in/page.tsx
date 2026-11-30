@@ -5,5 +5,5 @@ export default async function AfterSignInPage() {
   const context = await getTenantContext();
   if (!context) redirect('/auth/sign-in');
   if (context.user.mustChangePassword) redirect('/auth/set-password');
-  redirect(getHomeForRole(context.user.role, context.organization));
+  redirect(getHomeForRole(context.user.role, context.organization, context.grants.pages));
 }

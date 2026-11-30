@@ -8,7 +8,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 /** Modification d'un registre (champs, accès, archivage) par le DG. */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG'], { anyModule: ['registers'] });
+  const access = await authorizeApi(['DG'], { anyModule: ['registers'], strictRole: true });
   if ('response' in access) return access.response;
   const { id } = await params;
   const parsed = registerTypeSchema.partial().safeParse(await request.json().catch(() => null));
@@ -39,7 +39,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
 /** Suppression définitive : seulement si le registre est vide. */
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG'], { anyModule: ['registers'] });
+  const access = await authorizeApi(['DG'], { anyModule: ['registers'], strictRole: true });
   if ('response' in access) return access.response;
   const { id } = await params;
   const existing = await access.db.recordType.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } });

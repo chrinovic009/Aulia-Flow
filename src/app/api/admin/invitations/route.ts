@@ -21,7 +21,7 @@ const bodySchema = z.object({
 });
 
 export async function GET() {
-  const access = await authorizeApi(['DG', 'MANAGER']);
+  const access = await authorizeApi(['DG', 'MANAGER'], { strictRole: true });
   if ('response' in access) return access.response;
   const { db } = access;
   const users = await db.appUser.findMany({
@@ -46,7 +46,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'MANAGER']);
+  const access = await authorizeApi(['DG', 'MANAGER'], { strictRole: true });
   if ('response' in access) return access.response;
   const { db } = access;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));

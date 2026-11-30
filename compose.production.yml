@@ -1,0 +1,85 @@
+# Aulia Flow en production : application, base PostgreSQL, sauvegardes quotidiennes.
+#
+#   cp deployment/production.env.example .env.production   # puis remplir
+#   docker compose -f compose.production.yml --env-file .env.production up -d postgres
+#   docker compose -f compose.production.yml --env-file .env.production run --rm migrate
+#   docker compose -f compose.production.yml --env-file .env.production up -d app backup
+#
+# Voir docs/exploitation.md (sauvegarde, restauration, surveillance, mise à jour).
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aulia_flow
+      POSTGRES_USER: aulia_flow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aulia_flow -d aulia_flow']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    environment:
+      DATABASE_URL: postgresql://aulia_flow:${POSTGRES_PASSWORD_URLENCODED:-${POSTGRES_PASSWORD}}@postgres:5432/aulia_flow?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ['tools']
+
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://aulia_flow:${POSTGRES_PASSWORD_URLENCODED:-${POSTGRES_PASSWORD}}@postgres:5432/aulia_flow?schema=public
+      INTELLIGENCE_CRON_SECRET: ${INTELLIGENCE_CRON_SECRET:?Définissez INTELLIGENCE_CRON_SECRET}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    ports:
+      - '${APP_PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Sauvegarde chaque nuit (pg_dump compressé), conservée BACKUP_RETENTION_DAYS jours.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        echo "Sauvegardes Aulia Flow : chaque jour à $${BACKUP_HOUR}h, conservées $${BACKUP_RETENTION_DAYS} jours."
+        while true; do
+          if [ "$$(date +%H)" -eq "$${BACKUP_HOUR}" ] && [ ! -f "/backups/aulia_flow-$$(date +%F).dump" ]; then
+            pg_dump -h postgres -U aulia_flow -d aulia_flow -Fc -f "/backups/aulia_flow-$$(date +%F).dump.tmp" \
+              && mv "/backups/aulia_flow-$$(date +%F).dump.tmp" "/backups/aulia_flow-$$(date +%F).dump" \
+              && echo "$$(date) sauvegarde OK" || echo "$$(date) ÉCHEC de la sauvegarde"
+            find /backups -name 'aulia_flow-*.dump' -mtime +$${BACKUP_RETENTION_DAYS} -delete
+          fi
+          sleep 600
+        done
+
+volumes:
+  pgdata:

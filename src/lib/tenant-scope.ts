@@ -44,7 +44,18 @@ export const ORGANIZATION_MODELS = new Set([
   'PurchaseOrder',
   'RecordType',
   'RecordEntry',
-  'IdempotentRequest'
+  'IdempotentRequest',
+  'Site',
+  'CustomRole',
+  'JournalEntry',
+  'Employee',
+  'LeaveRequest',
+  'TimeRecord',
+  'PayrollRun',
+  'ExchangeRate',
+  'FixedAsset',
+  'SalaryAdvance',
+  'PosClosing'
 ]);
 
 /** Modèles rattachés à un parent cloisonné : on filtre par la relation vers ce parent. */
@@ -55,11 +66,16 @@ export const PARENT_SCOPED_MODELS: Record<string, string> = {
   Attendance: 'shift',
   AuthSession: 'user',
   InvoiceLine: 'invoice',
-  PurchaseOrderLine: 'order'
+  PurchaseOrderLine: 'order',
+  JournalLine: 'entry',
+  Payslip: 'run'
 };
 
 /** Modèles portant un montant : sans devise précisée, on applique celle de l'entreprise. */
-export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder']);
+export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder', 'PayrollRun']);
+
+/** Opérations rattachées à un site : un utilisateur affecté à un site ne voit et ne crée que les siennes. */
+export const SITE_MODELS = new Set(['PosClosing', 'Shipment', 'Invoice', 'Payment', 'Expense', 'StockMovement', 'PurchaseOrder', 'RecordEntry']);
 
 /** Modèles volontairement hors cloisonnement (référentiel de la plateforme). */
 export const GLOBAL_MODELS = new Set(['Organization']);
@@ -106,7 +122,15 @@ function withWhere(where: unknown, filter: Record<string, unknown>, unique: bool
   return Object.keys(current).length ? { AND: [current, filter] } : { ...filter };
 }
 
-export type ScopeOptions = { currency?: string };
+export type ScopeOptions = { currency?: string; siteId?: string | null };
+
+function stampSite(data: unknown, siteId: string): unknown {
+  if (Array.isArray(data)) return data.map((row) => stampSite(row, siteId));
+  if (!data || typeof data !== 'object') return data;
+  const row = data as Data;
+  // Un utilisateur de site ne peut pas écrire pour un autre site.
+  return { ...row, siteId };
+}
 
 function stampCurrency(data: unknown, currency: string | undefined): unknown {
   if (!currency) return data;
@@ -166,9 +190,56 @@ export function scopeArgs(model: string, operation: string, args: Args, organiza
     if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') next.data = stampCurrency(next.data, options.currency);
     if (operation === 'upsert') next.create = stampCurrency(next.create, options.currency);
   }
+  // Utilisateur affecté à un site : ses lectures et écritures se limitent à ce site.
+  if (options.siteId && SITE_MODELS.has(model)) {
+    if (READ_OR_WRITE_WITH_WHERE.has(operation) || operation === 'upsert') next.where = withWhere(next.where, { siteId: options.siteId }, UNIQUE_WHERE.has(operation));
+    if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') next.data = stampSite(next.data, options.siteId);
+    if (operation === 'upsert') next.create = stampSite(next.create, options.siteId);
+  }
   if ((operation === 'update' || operation === 'updateMany' || operation === 'updateManyAndReturn') && next.data) {
     // Une ligne ne peut jamais changer d'entreprise.
     next.data = stripOrganization(next.data);
   }
   return next;
+}
+
+/* ---------- Périodes comptables clôturées ---------- */
+
+/** Pour chaque modèle : la date comptable et les champs qui ne bougent plus une fois la période close (null = tous). */
+export const LOCK_RULES: Record<string, { date: string; immutable: string[] | null }> = {
+  Invoice: { date: 'issuedAt', immutable: ['subtotal', 'taxAmount', 'taxRate', 'issuedAt', 'customerId', 'kind'] },
+  Payment: { date: 'receivedAt', immutable: null },
+  Expense: { date: 'spentAt', immutable: null },
+  JournalEntry: { date: 'date', immutable: null },
+  StockMovement: { date: 'createdAt', immutable: null },
+  PurchaseOrder: { date: 'orderedAt', immutable: ['total', 'taxAmount', 'taxRate', 'orderedAt', 'supplierId'] },
+  FixedAsset: { date: 'acquiredAt', immutable: ['cost', 'acquiredAt', 'accountCode', 'usefulLifeYears', 'paidFrom'] },
+  SalaryAdvance: { date: 'paidAt', immutable: ['amount', 'paidAt', 'employeeId'] },
+  PosClosing: { date: 'businessDate', immutable: null }
+};
+
+const WRITE_WITH_WHERE = new Set(['update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
+
+/**
+ * Décision pure : `ok`, `reject` (création datée dans une période close) ou `check`
+ * (modification à vérifier en base : touche-t-elle une ligne d'une période close ?).
+ */
+export function lockDecision(model: string, operation: string, args: Args, lockedUntil: Date | null): 'ok' | 'reject' | 'check' {
+  const rule = LOCK_RULES[model];
+  if (!rule || !lockedUntil) return 'ok';
+  const rows = (data: unknown) => (Array.isArray(data) ? data : data ? [data] : []) as Data[];
+  if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') {
+    const dated = rows(args?.data).some((row) => {
+      const value = row[rule.date];
+      return value !== undefined && value !== null && new Date(value as string | Date) <= lockedUntil;
+    });
+    return dated ? 'reject' : 'ok';
+  }
+  if (!WRITE_WITH_WHERE.has(operation)) return 'ok';
+  if (operation.startsWith('delete')) return 'check';
+  const data = (operation === 'upsert' ? args?.update : args?.data) as Data | undefined;
+  if (!data) return 'ok';
+  const touched = Object.keys(data);
+  if (rule.immutable === null || touched.some((key) => rule.immutable!.includes(key))) return 'check';
+  return 'ok';
 }

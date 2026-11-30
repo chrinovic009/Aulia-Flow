@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { apiAllowedForPages } from '@/config/api-permissions';
+import { actionAllowed, type ActionKey } from '@/config/actions';
 import { notFound, redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { rootDb, withDatabaseReadRetry } from '@/lib/db';
@@ -9,7 +11,7 @@ import {
   type ModuleKey,
   type OrganizationProfile
 } from '@/lib/organization/catalog';
-import { homeForRole, isPathEnabled, resolvePathAccess, type WorkspaceRole } from '@/config/workspaces';
+import { customRoleAllows, homeForCustomRole, homeForRole, isPathEnabled, resolvePathAccess, rolesForPages, type WorkspaceRole } from '@/config/workspaces';
 
 export const SESSION_COOKIE = 'aulia_session';
 const SESSION_DAYS = 7;
@@ -45,7 +47,7 @@ async function readSession() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const session = await withDatabaseReadRetry(() => rootDb.authSession.findUnique({
-    where: { tokenHash: tokenHash(token) }, include: { user: { include: { organization: true } } }
+    where: { tokenHash: tokenHash(token) }, include: { user: { include: { organization: true, customRole: true, site: true } } }
   }));
   if (!session || session.expiresAt <= new Date() || !session.user.active) return null;
   // Une entreprise suspendue n'a plus accès ; les comptes AULIA gardent l'accès à la plateforme.
@@ -63,15 +65,48 @@ export type TenantContext = {
   user: NonNullable<Awaited<ReturnType<typeof readSession>>>['user'] & { role: AppRole };
   organization: OrganizationProfile;
   db: TenantDb;
+  /**
+   * Droits effectifs : rôles d'accès aux API et, pour un rôle personnalisé, la liste
+   * exacte des pages autorisées (null = toutes les pages du rôle).
+   */
+  grants: { roles: AppRole[]; pages: string[] | null; actions: string[] | null };
+  /** Site de rattachement (null = toute l'entreprise). */
+  siteId: string | null;
 };
+
+/** Droits effectifs d'un utilisateur (rôle de base ou rôle personnalisé). */
+export function grantsFor(user: { role: string; customRole?: { pages: string[]; restrictActions?: boolean; actions?: string[] } | null }): TenantContext['grants'] {
+  // Le DG et les comptes AULIA gardent toujours leur rôle complet.
+  if (user.customRole && user.role !== 'DG' && user.role !== 'AULIA') {
+    return {
+      roles: rolesForPages(user.customRole.pages) as AppRole[],
+      pages: user.customRole.pages,
+      actions: user.customRole.restrictActions ? (user.customRole.actions ?? []) : null
+    };
+  }
+  return { roles: [user.role as AppRole], pages: null, actions: null };
+}
+
+/** L'utilisateur peut-il faire cette action (rôle personnalisé limité) ? */
+export function canDo(context: Pick<TenantContext, 'grants'>, action: ActionKey) {
+  return actionAllowed(context.grants.actions, action);
+}
 
 function toContext(session: NonNullable<Awaited<ReturnType<typeof readSession>>>): TenantContext {
   const organization = buildOrganizationProfile(session.user.organization);
+  const siteId = session.user.site?.active ? session.user.siteId : null;
   return {
     user: session.user as TenantContext['user'],
     organization,
-    db: tenantDb(session.user.organizationId, organization.currency)
+    db: tenantDb(session.user.organizationId, organization.currency, siteId, session.user.organization.lockedUntil),
+    grants: grantsFor(session.user),
+    siteId
   };
+}
+
+/** L'utilisateur dispose-t-il de ce rôle (directement ou par son rôle personnalisé) ? */
+export function hasRole(context: Pick<TenantContext, 'grants'>, role: AppRole) {
+  return context.grants.roles.includes(role);
 }
 
 export async function getCurrentAppUser() {
@@ -96,14 +131,14 @@ export async function requireActiveAppUser() {
 
 export async function requireAppRole(expectedRole: AppRole, anyModule: readonly ModuleKey[] = []) {
   const context = await requireTenant();
-  if (context.user.role !== expectedRole) notFound();
+  if (!hasRole(context, expectedRole)) notFound();
   if (anyModule.length && !anyModule.some((key) => context.organization.modules.includes(key))) notFound();
   return context;
 }
 
 export async function requireAnyAppRole(allowedRoles: readonly AppRole[]) {
   const context = await requireTenant();
-  if (!allowedRoles.includes(context.user.role)) notFound();
+  if (!allowedRoles.some((role) => hasRole(context, role))) notFound();
   return context;
 }
 
@@ -116,6 +151,10 @@ export async function requirePlatformAdmin() {
 type ApiOptions = {
   /** La requête n'est acceptée que si l'entreprise a au moins un de ces modules. */
   anyModule?: readonly ModuleKey[];
+  /** Action d'administration : exige le rôle de base lui-même, jamais délégué par un rôle personnalisé. */
+  strictRole?: boolean;
+  /** Action sensible : refusée si le rôle personnalisé de l'utilisateur ne l'inclut pas. */
+  action?: ActionKey;
 };
 
 export async function authorizeApi(allowedRoles: readonly AppRole[], options: ApiOptions = {}):
@@ -125,10 +164,18 @@ export async function authorizeApi(allowedRoles: readonly AppRole[], options: Ap
   if (session.passwordChangeOnly || session.user.mustChangePassword) {
     return { response: NextResponse.json({ error: 'Définissez votre mot de passe avant de continuer.' }, { status: 403 }) };
   }
-  if (!allowedRoles.includes(session.user.role as AppRole)) {
+  const context = toContext(session);
+  const allowed = options.strictRole ? allowedRoles.includes(session.user.role as AppRole) && !context.grants.pages : allowedRoles.some((role) => hasRole(context, role));
+  if (!allowed) {
     return { response: NextResponse.json({ error: 'Accès refusé pour ce rôle.' }, { status: 403 }) };
   }
-  const context = toContext(session);
+  // Rôle personnalisé : l'API doit servir l'une de ses pages (droits fins côté serveur).
+  if (context.grants.pages && !apiAllowedForPages((await headers()).get('x-aulia-pathname'), context.grants.pages)) {
+    return { response: NextResponse.json({ error: 'Cette action ne fait pas partie de votre rôle.' }, { status: 403 }) };
+  }
+  if (!actionAllowed(context.grants.actions, options.action)) {
+    return { response: NextResponse.json({ error: 'Votre rôle ne permet pas cette action.' }, { status: 403 }) };
+  }
   if (options.anyModule?.length && !options.anyModule.some((key) => context.organization.modules.includes(key))) {
     return { response: NextResponse.json({ error: 'Ce module n’est pas activé pour votre entreprise.' }, { status: 403 }) };
   }
@@ -149,11 +196,14 @@ export async function requirePathAccess(pathname: string) {
   if (!access) notFound();
   const context = await requireTenant();
   if (access.kind === 'platform' && !isPlatformUser(context.user)) notFound();
-  if (access.kind === 'role' && context.user.role !== access.role) notFound();
+  if (access.kind === 'role') {
+    if (context.grants.pages ? !customRoleAllows(pathname, context.grants.pages) : context.user.role !== access.role) notFound();
+  }
   if (!isPathEnabled(access, context.organization)) notFound();
   return context;
 }
 
-export function getHomeForRole(role: AppRole, organization: OrganizationProfile): string {
+export function getHomeForRole(role: AppRole, organization: OrganizationProfile, customPages?: string[] | null): string {
+  if (customPages && role !== 'DG' && role !== 'AULIA') return homeForCustomRole(customPages, organization);
   return homeForRole(role as WorkspaceRole, organization);
 }

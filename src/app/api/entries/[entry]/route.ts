@@ -103,9 +103,11 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
     description: str.min(3).max(500),
     supplier: str.max(160).optional(),
     amount: positiveMoney,
+    /** TVA récupérable comprise dans le montant */
+    taxAmount: z.coerce.number().min(0).optional(),
     invoiceRef: str.max(100).optional(),
     spentAt: z.string()
-  }),
+  }).refine((v) => !v.taxAmount || v.taxAmount < Number(v.amount), { message: 'La TVA doit être inférieure au montant.' }),
   'supply-request': z.object({
     materialId: str.min(1),
     quantity: z.number().positive(),
@@ -268,7 +270,7 @@ async function handleEntry(request: Request, context: { params: Promise<{ entry:
   if (!Object.hasOwn(roleByEntry, rawEntry))
     return NextResponse.json({ error: 'Formulaire inconnu.' }, { status: 404 });
   const entry = rawEntry as EntryName;
-  const access = await authorizeApi([roleByEntry[entry]], { anyModule: moduleByEntry[entry] ?? [] });
+  const access = await authorizeApi([roleByEntry[entry]], { anyModule: moduleByEntry[entry] ?? [], action: entry === 'expense' ? 'expenses.create' : undefined });
   if ('response' in access) return access.response;
   const { db } = access;
   // Les emballages consignés ne sont suivis que si l'entreprise a activé ce module.
@@ -437,9 +439,9 @@ async function handleEntry(request: Request, context: { params: Promise<{ entry:
             supplier: (value.supplier as string) || null,
             amount: value.amount as string,
             invoiceRef: (value.invoiceRef as string) || null,
+            taxAmount: Number(value.taxAmount ?? 0),
             spentAt: new Date(value.spentAt as string),
-            spentById: userId,
-            currency: 'CDF'
+            spentById: userId
           }
         });
         break;

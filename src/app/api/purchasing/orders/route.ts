@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
 import { computeLines, documentNumber } from '@/lib/billing/lines';
 import { PURCHASING_ROLES, purchaseOrderSchema } from '@/lib/purchasing/schemas';
 
@@ -16,7 +17,7 @@ export async function GET() {
 
 /** Bon de commande fournisseur. */
 export async function POST(request: Request) {
-  const access = await authorizeApi(PURCHASING_ROLES, { anyModule: ['purchasing'] });
+  const access = await authorizeApi(PURCHASING_ROLES, { action: 'purchases.order', anyModule: ['purchasing'] });
   if ('response' in access) return access.response;
   const parsed = purchaseOrderSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Bon de commande invalide.' }, { status: 400 });
@@ -39,7 +40,11 @@ export async function POST(request: Request) {
   if (materials !== new Set(materialIds).size || products !== new Set(productIds).size)
     return NextResponse.json({ error: 'Un article du bon de commande est introuvable.' }, { status: 400 });
 
-  const { lines, total } = computeLines(input.lines);
+  const { lines, total: net } = computeLines(input.lines);
+  const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
+  const taxRate = input.applyVat && org?.vatRegistered ? Number(org.vatRate) : 0;
+  const taxAmount = Math.round(net * taxRate) / 100;
+  const total = Math.round((net + taxAmount) * 100) / 100;
   const order = await db.$transaction(async (tx) => {
     const created = await tx.purchaseOrder.create({
       data: {
@@ -49,6 +54,8 @@ export async function POST(request: Request) {
         expectedAt: input.expectedAt ? new Date(`${input.expectedAt}T00:00:00`) : null,
         note: input.note || null,
         total,
+        taxRate,
+        taxAmount,
         currency: organization.currency,
         createdById: user.id,
         lines: {

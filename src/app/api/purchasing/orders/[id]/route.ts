@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { authorizeApi } from '@/lib/auth/app-access';
+import { authorizeApi, canDo } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 import { receptionStatus } from '@/lib/billing/lines';
 import { PURCHASING_ROLES, purchaseActionSchema } from '@/lib/purchasing/schemas';
 
@@ -13,14 +14,15 @@ const ACTION_ROLES = {
 } as const;
 
 /** Réception (entrée en stock), annulation ou paiement d'un bon de commande. */
-export async function PATCH(request: Request, { params }: RouteContext) {
+async function handlePATCH(request: Request, { params }: RouteContext) {
   const access = await authorizeApi(PURCHASING_ROLES, { anyModule: ['purchasing'] });
   if ('response' in access) return access.response;
   const { id } = await params;
   const parsed = purchaseActionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Action invalide.' }, { status: 400 });
   const input = parsed.data;
-  if (!(ACTION_ROLES[input.action] as readonly string[]).includes(access.user.role))
+  const actionKey = ({ receive: 'purchases.receive', pay: 'purchases.pay', cancel: 'purchases.cancel' } as const)[input.action];
+  if (!(ACTION_ROLES[input.action] as readonly string[]).some((role) => access.grants.roles.includes(role as never)) || !canDo(access, actionKey))
     return NextResponse.json({ error: 'Votre poste ne permet pas cette action.' }, { status: 403 });
   const { db, organization, user } = access;
   const withInventory = organization.modules.includes('inventory');
@@ -116,4 +118,11 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     if (known) return NextResponse.json({ error: known[0] }, { status: known[1] });
     throw error;
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function PATCH(request: Request, context: RouteContext) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'purchase-order-action', () => handlePATCH(request, context));
 }
