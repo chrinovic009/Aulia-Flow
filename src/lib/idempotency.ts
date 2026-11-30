@@ -24,7 +24,7 @@ export async function withIdempotency(db: TenantDb, request: Request, scope: str
       .json()
       .catch(() => ({ ok: true }));
     await db.idempotentRequest
-      .create({ data: { key, scope, status: response.status, response: (body ?? { ok: true }) as Prisma.InputJsonValue } })
+      .create({ data: { key, scope, status: response.status, response: (body ?? { ok: true }) as unknown as Prisma.InputJsonValue } })
       .catch(() => undefined);
   }
   return response;

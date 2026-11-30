@@ -21,7 +21,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     data: {
       ...rest,
       ...(description !== undefined ? { description: description || null } : {}),
-      ...(fields ? { fields: fields as Prisma.InputJsonValue } : {})
+      ...(fields ? { fields: fields as unknown as Prisma.InputJsonValue } : {})
     }
   });
   await access.db.auditLog.create({

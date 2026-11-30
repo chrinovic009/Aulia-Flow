@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       ...(clientId ? { id: clientId } : {}),
       typeId: type.id,
       title: entryTitle(fields, result.data),
-      data: result.data as Prisma.InputJsonValue,
+      data: result.data as unknown as Prisma.InputJsonValue,
       createdById: access.user.id
     }
   });

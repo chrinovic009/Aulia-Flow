@@ -81,7 +81,7 @@ export async function POST(request: Request) {
             name: template.name,
             description: template.description,
             icon: template.icon,
-            fields: template.fields as Prisma.InputJsonValue,
+            fields: template.fields as unknown as Prisma.InputJsonValue,
             viewRoles: [],
             editRoles: [],
             createdById: director.id

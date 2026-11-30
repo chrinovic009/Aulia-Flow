@@ -26,7 +26,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (!result.success) return NextResponse.json({ error: 'Fiche incomplète.', fieldErrors: result.errors }, { status: 400 });
   const updated = await access.db.recordEntry.update({
     where: { id: entry.id },
-    data: { title: entryTitle(fields, result.data), data: result.data as Prisma.InputJsonValue, updatedById: access.user.id }
+    data: { title: entryTitle(fields, result.data), data: result.data as unknown as Prisma.InputJsonValue, updatedById: access.user.id }
   });
   return NextResponse.json({ entry: updated });
 }

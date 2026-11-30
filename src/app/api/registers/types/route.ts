@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       name: input.name,
       description: input.description || null,
       icon: input.icon || 'forms',
-      fields: input.fields as Prisma.InputJsonValue,
+      fields: input.fields as unknown as Prisma.InputJsonValue,
       viewRoles: input.viewRoles,
       editRoles: input.editRoles,
       createdById: access.user.id
