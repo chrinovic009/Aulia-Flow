@@ -35,6 +35,10 @@ Chaque alerte explique ce qui a été observé, pourquoi c’est important et qu
 
 Une même installation sert plusieurs entreprises. Toutes les données métier portent l’identifiant de leur entreprise et chaque requête est filtrée automatiquement : une donnée d’une autre entreprise est introuvable, même si son identifiant est connu. Les administrateurs de la plateforme AULIA créent les entreprises clientes et leur DG depuis l’espace **AULIA › Entreprises clientes** ; ils ne voient que des compteurs, jamais les données métier. Détails : [docs/multi-entreprise.md](docs/multi-entreprise.md).
 
+## Toute entreprise, même hors ligne
+
+Clinique, école, hôtel, agence immobilière, transporteur, ONG, coopérative d’épargne, administration, mine ou boutique : chaque DG décrit ses propres **registres** (patients, élèves, chambres, biens, contrats…), facture ses **services**, gère **fournisseurs et achats**, et choisit quels postes consultent ou remplissent quoi. Sans réseau, les pages déjà ouvertes restent consultables et les saisies sont envoyées automatiquement, sans doublon, au retour de la connexion. Détails : [docs/socle-universel.md](docs/socle-universel.md).
+
 ## Démarrage
 
 ```sh
@@ -58,7 +62,7 @@ Sur une base existante, la migration `20261124100000_multi_organization` rattach
 | --- | --- |
 | `npm run dev` | Serveur de développement |
 | `npm run build` / `npm run start` | Build et serveur de production |
-| `npm test` | Tests automatisés (cloisonnement, secteurs, moteur d’intelligence, qualité) |
+| `npm test` | Tests automatisés (cloisonnement, secteurs, registres, facturation, achats, hors ligne, intelligence, qualité) |
 | `npm run typecheck` / `npm run lint` | Vérifications TypeScript et lint |
 | `npm run db:migrate` / `npm run db:deploy` | Migrations Prisma (développement / production) |
 | `npm run platform:create-account` | Créer un compte AULIA (plateforme) |

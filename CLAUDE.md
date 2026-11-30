@@ -11,6 +11,7 @@ Aulia Flow — intelligence organisationnelle d’AULIA, multi-entreprises et mu
 - **[docs/intelligence.md](./docs/intelligence.md)** — Moteur d’alertes et de prévisions
 - **[docs/nav-rbac.md](./docs/nav-rbac.md)** — Navigation RBAC and PostgreSQL session authorization
 - **[docs/postgresql-prisma-rbac.md](./docs/postgresql-prisma-rbac.md)** — PostgreSQL, local authentication, roles, and migrations
+- **[docs/socle-universel.md](./docs/socle-universel.md)** — Registres sur mesure, facturation de services, achats, secteurs, mode hors ligne
 - **[docs/deployment.md](./docs/deployment.md)** — Deployment: Vercel, production environment variables, Docker
 
 ## Critical Conventions
