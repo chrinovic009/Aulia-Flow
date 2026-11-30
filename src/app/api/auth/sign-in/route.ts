@@ -8,6 +8,7 @@ import {
   verifyPassword
 } from '@/lib/auth/app-access';
 import { pinHash } from '@/lib/auth/pin';
+import { LOCALE_COOKIE } from '@/lib/i18n/config';
 import { checkThrottle, clearThrottle, clientIp, recordFailure } from '@/lib/auth/throttle';
 
 const schema = z.object({
@@ -86,7 +87,7 @@ async function attempt({ username, password }: z.infer<typeof schema>) {
         { error: 'Identifiant ou mot de passe/PIN incorrect.' },
         { status: 401 }
       );
-    return createSessionResponse(user.id, {
+    const session = await createSessionResponse(user.id, {
       user: {
         id: user.id,
         username: user.username,
@@ -95,6 +96,9 @@ async function attempt({ username, password }: z.infer<typeof schema>) {
         role: user.role
       }
     });
+    // La langue choisie par l'utilisateur suit sa session sur chaque appareil.
+    session.cookies.set(LOCALE_COOKIE, user.locale === 'en' ? 'en' : 'fr', { path: '/', maxAge: 365 * 86400, sameSite: 'lax' });
+    return session;
   } catch {
     return NextResponse.json(
       {

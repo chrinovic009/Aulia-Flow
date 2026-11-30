@@ -14,7 +14,7 @@ export type Sources = {
   invoices: { id: string; invoiceNo: string; issuedAt: Date; total: number; taxAmount: number; kind: 'SHIPMENT' | 'SERVICE' | 'POS'; customer: string }[];
   payments: { id: string; receivedAt: Date; amount: number; mode: string; reference?: string | null; customer: string }[];
   expenses: { id: string; spentAt: Date; amount: number; taxAmount: number; category: string; description: string; purchaseOrderCode?: string | null }[];
-  receipts: { id: string; date: Date; code: string; supplier: string; amount: number; stockable: boolean }[];
+  receipts: { id: string; date: Date; code: string; supplier: string; amount: number; stockable: boolean; taxAmount?: number }[];
   payrolls: { id: string; period: string; validatedAt: Date; paidAt?: Date | null; gross: number; employerCharges: number; cnss: number; ipr: number; others: number; net: number }[];
   manual: LedgerEntry[];
   /** Ventes de produits fabriqués (702) plutôt que de marchandises (701). */
@@ -30,81 +30,158 @@ export function isBalanced(entry: Pick<LedgerEntry, 'lines'>) {
   return debit === credit && debit > 0;
 }
 
-function entry(date: Date, journal: string, label: string, source: string, lines: LedgerLine[], reference?: string): LedgerEntry {
+export function entry(date: Date, journal: string, label: string, source: string, lines: LedgerLine[], reference?: string): LedgerEntry {
   return { date, journal, label, source, reference, lines: lines.filter((l) => cents(l.debit) !== 0 || cents(l.credit) !== 0).map((l) => ({ ...l, debit: money(l.debit), credit: money(l.credit) })) };
+}
+
+type Doc<K extends keyof Omit<Sources, 'manual' | 'producesGoods'>> = Sources[K][number];
+
+export function invoiceEntry(inv: Doc<'invoices'>, producesGoods: boolean): LedgerEntry {
+  const revenue = inv.kind === 'SERVICE' ? '706' : producesGoods ? '702' : '701';
+  return entry(inv.issuedAt, 'VT', `Facture ${inv.invoiceNo} · ${inv.customer}`, `invoice:${inv.id}`, [
+    { account: '411', debit: inv.total, credit: 0 },
+    { account: revenue, debit: 0, credit: inv.total - inv.taxAmount },
+    { account: '4431', debit: 0, credit: inv.taxAmount }
+  ], inv.invoiceNo);
+}
+
+export function paymentEntry(pay: Doc<'payments'>): LedgerEntry {
+  const treasury = treasuryAccount(pay.mode);
+  return entry(pay.receivedAt, treasury === '521' ? 'BQ' : 'CA', `Encaissement · ${pay.customer}`, `payment:${pay.id}`, [
+    { account: treasury, debit: pay.amount, credit: 0 },
+    { account: '411', debit: 0, credit: pay.amount }
+  ], pay.reference ?? undefined);
+}
+
+export function receiptEntry(rec: Doc<'receipts'>, source = `receipt:${rec.id}`): LedgerEntry {
+  const tax = rec.taxAmount ?? 0;
+  return entry(rec.date, 'AC', `Réception ${rec.code} · ${rec.supplier}`, source, [
+    { account: rec.stockable ? '602' : '604', debit: rec.amount - tax, credit: 0 },
+    { account: '4452', debit: tax, credit: 0 },
+    { account: '401', debit: 0, credit: rec.amount }
+  ].map((l) => (l.debit < 0 ? { ...l, debit: 0, credit: -l.debit } : l.credit < 0 ? { ...l, credit: 0, debit: -l.credit } : l)), rec.code);
+}
+
+export function expenseEntry(exp: Doc<'expenses'>): LedgerEntry {
+  if (exp.purchaseOrderCode)
+    // Règlement d'un fournisseur : la charge a été constatée à la réception.
+    return entry(exp.spentAt, 'CA', `Règlement fournisseur ${exp.purchaseOrderCode}`, `expense:${exp.id}`, [
+      { account: '401', debit: exp.amount, credit: 0 },
+      { account: '571', debit: 0, credit: exp.amount }
+    ], exp.purchaseOrderCode);
+  return entry(exp.spentAt, 'CA', `${exp.category} · ${exp.description}`, `expense:${exp.id}`, [
+    { account: expenseAccount(exp.category), debit: exp.amount - exp.taxAmount, credit: 0 },
+    { account: '4452', debit: exp.taxAmount, credit: 0 },
+    { account: '571', debit: 0, credit: exp.amount }
+  ]);
+}
+
+export function payrollEntries(run: Doc<'payrolls'>): LedgerEntry[] {
+  const out = [
+    entry(run.validatedAt, 'PA', `Paie ${run.period}`, `payroll:${run.id}`, [
+      { account: '661', debit: run.gross, credit: 0 },
+      { account: '664', debit: run.employerCharges, credit: 0 },
+      { account: '422', debit: 0, credit: run.net },
+      { account: '431', debit: 0, credit: run.cnss },
+      { account: '447', debit: 0, credit: run.ipr },
+      { account: '438', debit: 0, credit: run.others }
+    ], run.period)
+  ];
+  if (run.paidAt)
+    out.push(
+      entry(run.paidAt, 'BQ', `Virement des salaires ${run.period}`, `payroll-paid:${run.id}`, [
+        { account: '422', debit: run.net, credit: 0 },
+        { account: '521', debit: 0, credit: run.net }
+      ], run.period)
+    );
+  return out;
 }
 
 /** Écritures automatiques + manuelles, triées par date. */
 export function buildJournal(sources: Sources): LedgerEntry[] {
-  const out: LedgerEntry[] = [];
-  for (const inv of sources.invoices) {
-    const revenue = inv.kind === 'SERVICE' ? '706' : sources.producesGoods ? '702' : '701';
-    const net = inv.total - inv.taxAmount;
-    out.push(
-      entry(inv.issuedAt, 'VT', `Facture ${inv.invoiceNo} · ${inv.customer}`, `invoice:${inv.id}`, [
-        { account: '411', debit: inv.total, credit: 0 },
-        { account: revenue, debit: 0, credit: net },
-        { account: '4431', debit: 0, credit: inv.taxAmount }
-      ], inv.invoiceNo)
-    );
-  }
-  for (const pay of sources.payments) {
-    const treasury = treasuryAccount(pay.mode);
-    out.push(
-      entry(pay.receivedAt, treasury === '521' ? 'BQ' : 'CA', `Encaissement · ${pay.customer}`, `payment:${pay.id}`, [
-        { account: treasury, debit: pay.amount, credit: 0 },
-        { account: '411', debit: 0, credit: pay.amount }
-      ], pay.reference ?? undefined)
-    );
-  }
-  for (const rec of sources.receipts) {
-    out.push(
-      entry(rec.date, 'AC', `Réception ${rec.code} · ${rec.supplier}`, `receipt:${rec.id}`, [
-        { account: rec.stockable ? '602' : '604', debit: rec.amount, credit: 0 },
-        { account: '401', debit: 0, credit: rec.amount }
-      ], rec.code)
-    );
-  }
-  for (const exp of sources.expenses) {
-    if (exp.purchaseOrderCode) {
-      // Règlement d'un fournisseur : la charge a été constatée à la réception.
-      out.push(
-        entry(exp.spentAt, 'CA', `Règlement fournisseur ${exp.purchaseOrderCode}`, `expense:${exp.id}`, [
-          { account: '401', debit: exp.amount, credit: 0 },
-          { account: '571', debit: 0, credit: exp.amount }
-        ], exp.purchaseOrderCode)
-      );
-      continue;
-    }
-    out.push(
-      entry(exp.spentAt, 'CA', `${exp.category} · ${exp.description}`, `expense:${exp.id}`, [
-        { account: expenseAccount(exp.category), debit: exp.amount - exp.taxAmount, credit: 0 },
-        { account: '4452', debit: exp.taxAmount, credit: 0 },
-        { account: '571', debit: 0, credit: exp.amount }
-      ])
-    );
-  }
-  for (const run of sources.payrolls) {
-    out.push(
-      entry(run.validatedAt, 'PA', `Paie ${run.period}`, `payroll:${run.id}`, [
-        { account: '661', debit: run.gross, credit: 0 },
-        { account: '664', debit: run.employerCharges, credit: 0 },
-        { account: '422', debit: 0, credit: run.net },
-        { account: '431', debit: 0, credit: run.cnss },
-        { account: '447', debit: 0, credit: run.ipr },
-        { account: '438', debit: 0, credit: run.others }
-      ], run.period)
-    );
-    if (run.paidAt)
-      out.push(
-        entry(run.paidAt, 'BQ', `Virement des salaires ${run.period}`, `payroll-paid:${run.id}`, [
-          { account: '422', debit: run.net, credit: 0 },
-          { account: '521', debit: 0, credit: run.net }
-        ], run.period)
-      );
-  }
-  out.push(...sources.manual);
+  const out: LedgerEntry[] = [
+    ...sources.invoices.map((inv) => invoiceEntry(inv, sources.producesGoods)),
+    ...sources.payments.map(paymentEntry),
+    ...sources.receipts.map((rec) => receiptEntry(rec)),
+    ...sources.expenses.map(expenseEntry),
+    ...sources.payrolls.flatMap(payrollEntries),
+    ...sources.manual
+  ];
   return out.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/* ---------- Immobilisations et amortissements ---------- */
+
+export type Asset = { id: string; name: string; accountCode: string; acquiredAt: Date; cost: number; usefulLifeYears: number; paidFrom: string; disposedAt?: Date | null };
+
+/** Compte d'amortissement d'une immobilisation (241 → 2841, 213 → 2813…). */
+export function depreciationAccount(accountCode: string) {
+  return `28${accountCode.slice(1, 3)}`;
+}
+
+export function assetEntry(asset: Asset): LedgerEntry {
+  return entry(asset.acquiredAt, 'OD', `Acquisition · ${asset.name}`, `asset:${asset.id}`, [
+    { account: asset.accountCode, debit: asset.cost, credit: 0 },
+    { account: asset.paidFrom, debit: 0, credit: asset.cost }
+  ]);
+}
+
+const DAY = 86_400_000;
+
+/** Amortissement linéaire cumulé au prorata temporis jusqu'à une date. */
+export function accumulatedDepreciation(asset: Asset, until: Date) {
+  const end = asset.disposedAt && asset.disposedAt < until ? asset.disposedAt : until;
+  const days = Math.max(0, (end.getTime() - asset.acquiredAt.getTime()) / DAY);
+  const annual = asset.cost / asset.usefulLifeYears;
+  return Math.min(asset.cost, Math.round((annual * days) / 365 * 100) / 100);
+}
+
+/** Dotation d'une période [from, to]. */
+export function depreciationBetween(asset: Asset, from: Date, to: Date) {
+  return Math.round((accumulatedDepreciation(asset, to) - accumulatedDepreciation(asset, new Date(from.getTime() - 1))) * 100) / 100;
+}
+
+export function depreciationEntry(asset: Asset, amount: number, date: Date, source: string): LedgerEntry {
+  return entry(date, 'OD', `Dotation aux amortissements · ${asset.name}`, source, [
+    { account: '681', debit: amount, credit: 0 },
+    { account: depreciationAccount(asset.accountCode), debit: 0, credit: amount }
+  ]);
+}
+
+/* ---------- Stocks (inventaire intermittent) ---------- */
+
+export type StockValues = { goods: number; materials: number; finished: number };
+
+/** Constatation du stock final et annulation du stock initial, à la clôture. */
+export function inventoryEntry(initial: StockValues, final: StockValues, date: Date, source: string): LedgerEntry {
+  const lines: LedgerLine[] = [];
+  const pairs: [keyof StockValues, string, string][] = [
+    ['goods', '311', '6031'],
+    ['materials', '321', '6032'],
+    ['finished', '361', '736']
+  ];
+  for (const [key, stock, variation] of pairs) {
+    const delta = Math.round((final[key] - initial[key]) * 100) / 100;
+    lines.push({ account: stock, debit: final[key], credit: 0 }, { account: stock, debit: 0, credit: initial[key] });
+    if (delta > 0) lines.push({ account: variation, debit: 0, credit: delta });
+    if (delta < 0) lines.push({ account: variation, debit: -delta, credit: 0 });
+  }
+  return entry(date, 'OD', 'Inventaire : variation des stocks', source, lines);
+}
+
+/** Détermination du résultat : solde les comptes 6, 7 et 8 vers 131 (bénéfice) ou 139 (perte). */
+export function closingEntry(balances: AccountBalance[], date: Date, source: string): LedgerEntry {
+  const lines: LedgerLine[] = [];
+  let result = 0;
+  for (const b of balances) {
+    if (!/^[678]/.test(b.account) || cents(b.balance) === 0) continue;
+    result -= cents(b.balance);
+    lines.push(b.balance > 0 ? { account: b.account, debit: 0, credit: b.balance } : { account: b.account, debit: -b.balance, credit: 0 });
+  }
+  const value = result / 100;
+  if (value > 0) lines.push({ account: '131', debit: 0, credit: value });
+  if (value < 0) lines.push({ account: '139', debit: -value, credit: 0 });
+  return entry(date, 'CL', 'Détermination du résultat de l’exercice', source, lines);
 }
 
 export function inPeriod(entries: LedgerEntry[], from?: Date, to?: Date) {

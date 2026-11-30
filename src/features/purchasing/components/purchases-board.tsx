@@ -43,14 +43,15 @@ const can = {
   pay: (role: string) => ['DG', 'FINANCE'].includes(role)
 };
 
+/** Envoie l'action ; sans réseau elle est gardée et rejouée sans doublon. */
 async function send(url: string, method: string, body: unknown) {
-  const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.error ?? 'Opération refusée.');
-  return json;
+  const result = await submitOrQueue({ url, method: method as 'POST' | 'PATCH', body, label: 'Achats : action', idempotencyKey: crypto.randomUUID() });
+  if (result.status === 'queued') return { queued: true };
+  if (!result.ok) throw new Error((result.json as { error?: string }).error ?? 'Opération refusée.');
+  return result.json;
 }
 
-export function PurchasesBoard({ role, currency, orders, suppliers, items }: { role: string; currency: CurrencyKey; orders: OrderRow[]; suppliers: SupplierRow[]; items: Choice[] }) {
+export function PurchasesBoard({ role, currency, orders, suppliers, items, vat = 0 }: { role: string; currency: CurrencyKey; orders: OrderRow[]; suppliers: SupplierRow[]; items: Choice[]; vat?: number }) {
   const router = useRouter();
   const money = (n: number) => formatMoney(n, currency);
   const [tab, setTab] = useState<'orders' | 'suppliers'>('orders');
@@ -62,6 +63,7 @@ export function PurchasesBoard({ role, currency, orders, suppliers, items }: { r
   const [expectedAt, setExpectedAt] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [applyVat, setApplyVat] = useState(false);
   // Nouveau fournisseur
   const [supplier, setSupplier] = useState({ name: '', category: '', phone: '', email: '' });
   // Bon ouvert
@@ -103,6 +105,7 @@ export function PurchasesBoard({ role, currency, orders, suppliers, items }: { r
           supplierId,
           expectedAt: expectedAt || undefined,
           note: note || undefined,
+          applyVat,
           lines: lines.map((line) => ({
             description: line.description,
             quantity: Number(line.quantity),
@@ -309,9 +312,18 @@ export function PurchasesBoard({ role, currency, orders, suppliers, items }: { r
                   <Input id='po-note' value={note} onChange={(e) => setNote(e.target.value)} />
                 </div>
                 <div className='af-gold-rule' />
+                {vat > 0 ? (
+                  <label className='flex items-center justify-between text-sm'>
+                    <span className='flex items-center gap-2'>
+                      <input type='checkbox' className='accent-primary' checked={applyVat} onChange={(e) => setApplyVat(e.target.checked)} />
+                      Facture fournisseur avec TVA récupérable ({vat} %)
+                    </span>
+                    <span className='tabular-nums'>{money(applyVat ? Math.round(preview.total * vat) / 100 : 0)}</span>
+                  </label>
+                ) : null}
                 <div className='flex items-center justify-between text-lg font-semibold'>
-                  <span>Total</span>
-                  <span className='tabular-nums'>{money(preview.total)}</span>
+                  <span>Total{applyVat && vat ? ' TTC' : ''}</span>
+                  <span className='tabular-nums'>{money(preview.total + (applyVat ? Math.round(preview.total * vat) / 100 : 0))}</span>
                 </div>
                 {error ? <p className='text-destructive text-sm'>{error}</p> : null}
               </div>

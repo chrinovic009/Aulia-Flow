@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,9 @@ import { accountLabel } from '@/lib/accounting/plan';
 import { formatMoney, type CurrencyKey } from '@/lib/organization/catalog';
 
 type Line = { account: string; debit: number; credit: number; label?: string };
-type Entry = { date: string; journal: string; label: string; reference: string; lines: Line[] };
-type Tab = 'journal' | 'balance' | 'ledger' | 'income' | 'sheet' | 'vat' | 'entry';
+type Entry = { date: string; journal: string; label: string; reference: string; auto?: boolean; lines: Line[] };
+type AssetRow = { id: string; name: string; account: string; acquiredAt: string; cost: number; life: number; depreciated: number };
+type Tab = 'journal' | 'balance' | 'ledger' | 'income' | 'sheet' | 'vat' | 'entry' | 'assets' | 'closing';
 
 const TABS: [Tab, string][] = [
   ['journal', 'Journal'],
@@ -22,9 +23,11 @@ const TABS: [Tab, string][] = [
   ['income', 'Compte de résultat'],
   ['sheet', 'Bilan'],
   ['vat', 'TVA'],
-  ['entry', 'Écriture manuelle']
+  ['entry', 'Écriture manuelle'],
+  ['assets', 'Immobilisations'],
+  ['closing', 'Clôture']
 ];
-const JOURNALS: Record<string, string> = { VT: 'Ventes', AC: 'Achats', CA: 'Caisse', BQ: 'Banque', PA: 'Paie', OD: 'Opérations diverses', AN: 'À-nouveaux' };
+const JOURNALS: Record<string, string> = { VT: 'Ventes', AC: 'Achats', CA: 'Caisse', BQ: 'Banque', PA: 'Paie', OD: 'Opérations diverses', AN: 'À-nouveaux', CL: 'Clôture' };
 const day = (iso: string) => new Intl.DateTimeFormat('fr-FR').format(new Date(iso));
 
 function downloadCsv(name: string, rows: (string | number)[][]) {
@@ -36,22 +39,34 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 }
 
 export function AccountingBoard({
+  role,
   currency,
   from,
   to,
+  lockedUntil,
+  closedYears,
   journal,
-  allLines,
+  account: initialAccount,
+  ledger,
   balances,
   income,
   sheet,
   vat,
-  accounts
+  assets,
+  accounts,
+  hasVirtual
 }: {
+  role: string;
   currency: CurrencyKey;
   from: string;
   to: string;
+  lockedUntil: string | null;
+  closedYears: number[];
   journal: Entry[];
-  allLines: Entry[];
+  account: string;
+  ledger: { opening: number; rows: { date: string; journal: string; label: string; account: string; debit: number; credit: number; balance: number }[] };
+  assets: AssetRow[];
+  hasVirtual: boolean;
   balances: AccountBalance[];
   income: ReturnType<typeof incomeStatement>;
   sheet: ReturnType<typeof balanceSheet>;
@@ -61,24 +76,15 @@ export function AccountingBoard({
   const router = useRouter();
   const money = (n: number) => formatMoney(n, currency);
   const amount = (n: number) => (n ? money(n) : '');
-  const [tab, setTab] = useState<Tab>('journal');
+  const [tab, setTab] = useState<Tab>(initialAccount ? 'ledger' : 'journal');
+  const [asset, setAsset] = useState({ name: '', accountCode: '241', acquiredAt: to, cost: '', usefulLifeYears: '5', paidFrom: '521' });
+  const [closeYear, setCloseYear] = useState(String(new Date().getFullYear() - 1));
   const [range, setRange] = useState({ from, to });
-  const [account, setAccount] = useState(balances[0]?.account ?? '411');
+  const account = initialAccount;
   const [entry, setEntry] = useState({ date: to, journal: 'OD', label: '', reference: '', lines: [{ accountCode: '', debit: '', credit: '' }, { accountCode: '', debit: '', credit: '' }] });
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const ledger = useMemo(() => {
-    let running = 0;
-    return allLines.flatMap((e) =>
-      e.lines
-        .filter((l) => l.account.startsWith(account))
-        .map((l) => {
-          running += Math.round(l.debit * 100) - Math.round(l.credit * 100);
-          return { ...e, line: l, balance: running / 100 };
-        })
-    );
-  }, [allLines, account]);
   const totalDebit = entry.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
   const totalCredit = entry.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0);
 
@@ -193,25 +199,36 @@ export function AccountingBoard({
 
       {tab === 'ledger' ? (
         <>
-          <select className='border-input bg-background h-9 w-full max-w-md rounded-md border px-3 text-sm' value={account} onChange={(e) => setAccount(e.target.value)}>
+          <select
+            className='border-input bg-background h-9 w-full max-w-md rounded-md border px-3 text-sm'
+            value={account}
+            onChange={(e) => router.push(`?from=${from}&to=${to}&account=${e.target.value}`)}
+          >
+            <option value=''>Choisir un compte…</option>
             {balances.map((b) => (
               <option key={b.account} value={b.account}>
                 {b.account} — {b.label}
               </option>
             ))}
           </select>
-          <Table head={['Date', 'Journal', 'Libellé', 'Débit', 'Crédit', 'Solde']}>
-            {ledger.map((row, i) => (
-              <tr key={i} className='border-t'>
-                <td className='px-3 py-1.5 whitespace-nowrap'>{day(row.date)}</td>
-                <td className='px-3 py-1.5'>{row.journal}</td>
-                <td className='max-w-80 truncate px-3 py-1.5'>{row.line.label ?? row.label}</td>
-                <td className={num}>{amount(row.line.debit)}</td>
-                <td className={num}>{amount(row.line.credit)}</td>
-                <td className={num}>{money(row.balance)}</td>
+          {account ? (
+            <Table head={['Date', 'Journal', 'Libellé', 'Débit', 'Crédit', 'Solde']}>
+              <tr className='border-t'>
+                <td className='px-3 py-1.5' colSpan={5}>Solde au {day(`${from}T12:00:00`)}</td>
+                <td className={num}>{money(ledger.opening)}</td>
               </tr>
-            ))}
-          </Table>
+              {ledger.rows.map((row, i) => (
+                <tr key={i} className='border-t'>
+                  <td className='px-3 py-1.5 whitespace-nowrap'>{day(row.date)}</td>
+                  <td className='px-3 py-1.5'>{row.journal}</td>
+                  <td className='max-w-80 truncate px-3 py-1.5'>{row.label}</td>
+                  <td className={num}>{amount(row.debit)}</td>
+                  <td className={num}>{amount(row.credit)}</td>
+                  <td className={num}>{money(row.balance)}</td>
+                </tr>
+              ))}
+            </Table>
+          ) : null}
         </>
       ) : null}
 
@@ -313,7 +330,7 @@ export function AccountingBoard({
             ))}
           </div>
           <p className={`text-sm ${sheet.balanced ? 'text-emerald-600' : 'text-destructive'}`}>{sheet.balanced ? 'Bilan équilibré.' : 'Bilan déséquilibré : vérifiez les écritures manuelles.'}</p>
-          <p className='text-muted-foreground text-xs'>Stocks en inventaire intermittent : passez la variation de stock de fin d’exercice par une écriture manuelle (comptes 31–36 / 603).</p>
+          {hasVirtual ? <p className='text-muted-foreground text-xs'>Arrêté en cours d’exercice : le stock et les amortissements à cette date sont calculés automatiquement ; ils seront enregistrés à la clôture.</p> : null}
         </>
       ) : null}
 
@@ -392,6 +409,124 @@ export function AccountingBoard({
                 {busy ? 'Enregistrement…' : 'Enregistrer l’écriture'}
               </Button>
             </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === 'assets' ? (
+        <div className='grid gap-4 lg:grid-cols-[22rem_1fr]'>
+          <Card className='af-rise'>
+            <CardHeader>
+              <CardTitle>Nouvelle immobilisation</CardTitle>
+              <CardDescription>Amortie linéairement ; l’acquisition et les dotations sont comptabilisées automatiquement.</CardDescription>
+            </CardHeader>
+            <CardContent className='grid gap-3'>
+              <Input placeholder='Désignation (ex. Groupe électrogène 60 kVA)' value={asset.name} onChange={(e) => setAsset({ ...asset, name: e.target.value })} />
+              <select className='border-input bg-background h-9 rounded-md border px-3 text-sm' value={asset.accountCode} onChange={(e) => setAsset({ ...asset, accountCode: e.target.value })}>
+                {[['213', 'Logiciels'], ['231', 'Bâtiments'], ['241', 'Matériel et outillage'], ['244', 'Matériel et mobilier de bureau'], ['245', 'Matériel de transport'], ['221', 'Terrains']].map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {code} · {label}
+                  </option>
+                ))}
+              </select>
+              <div className='grid grid-cols-2 gap-2'>
+                <Input type='date' value={asset.acquiredAt} onChange={(e) => setAsset({ ...asset, acquiredAt: e.target.value })} aria-label='Date d’acquisition' />
+                <Input type='number' min='0' step='any' placeholder='Coût' value={asset.cost} onChange={(e) => setAsset({ ...asset, cost: e.target.value })} />
+              </div>
+              <div className='grid grid-cols-2 gap-2'>
+                <Input type='number' min='0.5' step='0.5' placeholder='Durée (ans)' value={asset.usefulLifeYears} onChange={(e) => setAsset({ ...asset, usefulLifeYears: e.target.value })} aria-label='Durée en années' />
+                <select className='border-input bg-background h-9 rounded-md border px-3 text-sm' value={asset.paidFrom} onChange={(e) => setAsset({ ...asset, paidFrom: e.target.value })} aria-label='Payé par'>
+                  <option value='521'>Payé par banque</option>
+                  <option value='571'>Payé en caisse</option>
+                  <option value='552'>Payé par mobile money</option>
+                  <option value='481'>À payer au fournisseur</option>
+                </select>
+              </div>
+              {message ? <p className={`text-sm ${message.ok ? 'text-emerald-600' : 'text-destructive'}`}>{message.text}</p> : null}
+              <Button
+                disabled={busy || !asset.name.trim() || !(Number(asset.cost) > 0)}
+                onClick={async () => {
+                  setBusy(true);
+                  setMessage(null);
+                  const response = await fetch('/api/accounting/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asset) });
+                  const json = await response.json().catch(() => ({}));
+                  setBusy(false);
+                  if (!response.ok) return setMessage({ ok: false, text: json.error ?? 'Immobilisation refusée.' });
+                  setMessage({ ok: true, text: 'Immobilisation enregistrée.' });
+                  setAsset({ ...asset, name: '', cost: '' });
+                  router.refresh();
+                }}
+              >
+                Enregistrer
+              </Button>
+            </CardContent>
+          </Card>
+          <Table head={['Immobilisation', 'Compte', 'Acquise le', 'Coût', 'Amorti', 'Valeur nette']}>
+            {assets.map((a) => (
+              <tr key={a.id} className='border-t'>
+                <td className='px-3 py-1.5'>{a.name}</td>
+                <td className='text-muted-foreground px-3 py-1.5 text-xs'>{a.account}</td>
+                <td className='px-3 py-1.5 whitespace-nowrap'>{day(a.acquiredAt)}</td>
+                <td className={num}>{money(a.cost)}</td>
+                <td className={num}>{money(a.depreciated)}</td>
+                <td className={num}>{money(a.cost - a.depreciated)}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      ) : null}
+
+      {tab === 'closing' ? (
+        <Card className='af-rise max-w-2xl'>
+          <CardHeader>
+            <CardTitle>Clôture d’exercice</CardTitle>
+            <CardDescription>
+              {lockedUntil ? `Comptes arrêtés jusqu’au ${day(`${lockedUntil}T12:00:00`)} : plus aucune saisie ni modification avant cette date.` : 'Aucun exercice clôturé.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className='space-y-3 text-sm'>
+            <p>La clôture passe les dotations aux amortissements, l’inventaire des stocks (variation de stock), détermine le résultat (compte 131 ou 139) et verrouille l’exercice.</p>
+            {role === 'DG' ? (
+              <div className='flex flex-wrap items-end gap-2'>
+                <Input type='number' className='w-28' value={closeYear} onChange={(e) => setCloseYear(e.target.value)} aria-label='Exercice' />
+                <Button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!window.confirm(`Clôturer l’exercice ${closeYear} ? Plus aucune opération ne pourra être saisie ou modifiée avant le 31/12/${closeYear}.`)) return;
+                    setBusy(true);
+                    setMessage(null);
+                    const response = await fetch('/api/accounting/closing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year: Number(closeYear) }) });
+                    const json = await response.json().catch(() => ({}));
+                    setBusy(false);
+                    if (!response.ok) return setMessage({ ok: false, text: json.error ?? 'Clôture refusée.' });
+                    setMessage({ ok: true, text: `Exercice ${closeYear} clôturé. Résultat : ${money(json.result ?? 0)}.` });
+                    router.refresh();
+                  }}
+                >
+                  Clôturer l’exercice
+                </Button>
+                {closedYears[0] ? (
+                  <Button
+                    variant='outline'
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!window.confirm(`Rouvrir l’exercice ${closedYears[0]} ? Les écritures de clôture seront annulées.`)) return;
+                      setBusy(true);
+                      const response = await fetch('/api/accounting/closing', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year: closedYears[0] }) });
+                      const json = await response.json().catch(() => ({}));
+                      setBusy(false);
+                      setMessage(response.ok ? { ok: true, text: `Exercice ${closedYears[0]} rouvert.` } : { ok: false, text: json.error ?? 'Réouverture refusée.' });
+                      router.refresh();
+                    }}
+                  >
+                    Rouvrir {closedYears[0]}
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <p className='text-muted-foreground'>Seul le DG peut clôturer un exercice.</p>
+            )}
+            {message ? <p className={message.ok ? 'text-emerald-600' : 'text-destructive'}>{message.text}</p> : null}
           </CardContent>
         </Card>
       ) : null}

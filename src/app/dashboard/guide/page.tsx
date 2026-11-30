@@ -1,24 +1,26 @@
 import PageContainer from '@/components/layout/page-container';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requireTenant } from '@/lib/auth/app-access';
-import { GUIDE } from '@/lib/guide';
+import { GUIDE, GUIDE_EN } from '@/lib/guide';
+import { getLocale } from '@/lib/i18n/server';
 
 export const metadata = { title: 'Guide d’utilisation' };
 
 export default async function GuidePage() {
   await requireTenant();
+  const guide = (await getLocale()) === 'en' ? GUIDE_EN : GUIDE;
   return (
     <PageContainer pageTitle='Guide d’utilisation' pageDescription='Les gestes essentiels, poste par poste.'>
-      <div className='w-full min-w-0 space-y-4'>
+      <div className='w-full min-w-0 space-y-4' data-no-translate>
         <nav className='af-rise flex flex-wrap gap-2 text-sm'>
-          {GUIDE.map((section) => (
+          {guide.map((section) => (
             <a key={section.id} href={`#${section.id}`} className='bg-muted hover:bg-accent rounded-full px-3 py-1'>
               {section.title}
             </a>
           ))}
         </nav>
         <div className='af-stagger grid gap-4 lg:grid-cols-2'>
-          {GUIDE.map((section) => (
+          {guide.map((section) => (
             <Card key={section.id} id={section.id} className='scroll-mt-20'>
               <CardHeader>
                 <CardTitle>{section.title}</CardTitle>

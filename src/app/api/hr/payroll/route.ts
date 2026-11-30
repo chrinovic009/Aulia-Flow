@@ -20,6 +20,8 @@ export async function POST(request: Request) {
   if (existing && existing.status !== 'DRAFT') return NextResponse.json({ error: 'Cette paie est déjà validée : rouvrez-la pour la recalculer.' }, { status: 409 });
 
   const { start, end } = periodBounds(period);
+  const lockedUntil = access.user.organization.lockedUntil;
+  if (lockedUntil && start <= lockedUntil) return NextResponse.json({ error: 'Cette période est clôturée en comptabilité.' }, { status: 409 });
   const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { payrollSettings: true } });
   const settings = readPayrollSettings(org?.payrollSettings);
   const employees = await db.employee.findMany({ where: { active: true, hireDate: { lt: end } }, orderBy: { fullName: 'asc' } });

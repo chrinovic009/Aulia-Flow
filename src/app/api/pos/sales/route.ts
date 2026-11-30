@@ -14,6 +14,8 @@ const saleSchema = z.object({
   mode: z.enum(['CASH', 'BANK_TRANSFER', 'MPESA', 'ORANGE_MONEY', 'AIRTEL_MONEY']),
   reference: z.string().trim().max(80).optional(),
   applyVat: z.boolean().optional(),
+  /** Devise remise par le client (convertie au dernier taux connu) */
+  payCurrency: z.enum(['CDF', 'USD', 'EUR', 'XAF', 'ZAR']).optional(),
   lines: linesSchema
 });
 
@@ -42,11 +44,31 @@ export async function POST(request: Request) {
 
   const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
   const vatRate = input.applyVat && org?.vatRegistered ? Number(org.vatRate) : 0;
-  const { lines, total: net } = computeLines(input.lines);
+  // Le prix des articles du catalogue fait autorité : prix du point de vente, sinon prix général.
+  const productIds = input.lines.flatMap((line) => (line.productId ? [line.productId] : []));
+  const tariffs = productIds.length
+    ? await db.tariff.findMany({
+        where: { productId: { in: productIds }, customerId: null, validFrom: { lte: new Date() }, OR: [{ validUntil: null }, { validUntil: { gt: new Date() } }], AND: [{ OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] }] },
+        orderBy: { validFrom: 'desc' },
+        select: { productId: true, siteId: true, unitPrice: true }
+      })
+    : [];
+  const catalogPrice = (productId: string) => (tariffs.find((t) => t.productId === productId && siteId && t.siteId === siteId) ?? tariffs.find((t) => t.productId === productId && !t.siteId))?.unitPrice;
+  const priced = input.lines.map((line) => {
+    const price = line.productId ? catalogPrice(line.productId) : undefined;
+    return price !== undefined && Number(price) > 0 ? { ...line, unitPrice: Number(price) } : line;
+  });
+  const { lines, total: net } = computeLines(priced);
   const taxAmount = round((net * vatRate) / 100);
   const total = round(net + taxAmount);
   if (total <= 0) return NextResponse.json({ error: 'Le ticket est vide.' }, { status: 400 });
   const tracked = organization.modules.includes('inventory');
+  let foreign: { foreignAmount: number; foreignCurrency: 'CDF' | 'USD' | 'EUR' | 'XAF' | 'ZAR'; exchangeRate: number } | null = null;
+  if (input.payCurrency && input.payCurrency !== organization.currency) {
+    const rate = await db.exchangeRate.findFirst({ where: { currency: input.payCurrency }, orderBy: { validFrom: 'desc' } });
+    if (!rate) return NextResponse.json({ error: `Aucun taux de change pour ${input.payCurrency}.` }, { status: 400 });
+    foreign = { foreignAmount: round(total / Number(rate.rate)), foreignCurrency: input.payCurrency, exchangeRate: Number(rate.rate) };
+  }
 
   try {
     const sale = await db.$transaction(async (tx) => {
@@ -86,7 +108,7 @@ export async function POST(request: Request) {
         include: { lines: true }
       });
       await tx.payment.create({
-        data: { requestKey: input.clientId, customerId, invoiceId: invoice.id, amount: total, mode: input.mode, reference: input.reference || invoice.invoiceNo, receivedById: user.id, siteId }
+        data: { requestKey: input.clientId, customerId, invoiceId: invoice.id, amount: total, mode: input.mode, reference: input.reference || invoice.invoiceNo, receivedById: user.id, siteId, ...(foreign ?? {}) }
       });
       if (tracked) {
         const movements = lines.filter((line) => line.productId).map((line) => ({ kind: 'FINISHED_PRODUCT' as const, productId: line.productId!, quantity: -line.quantity, reference: invoice.invoiceNo, note: 'Vente au comptoir', createdById: user.id, siteId }));

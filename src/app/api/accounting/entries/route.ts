@@ -33,6 +33,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Chaque ligne porte soit un débit, soit un crédit.' }, { status: 400 });
   if (!isBalanced({ lines: input.lines.map((line) => ({ account: line.accountCode, debit: line.debit, credit: line.credit })) }))
     return NextResponse.json({ error: 'L’écriture n’est pas équilibrée : total débit ≠ total crédit.' }, { status: 400 });
+  if (access.user.organization.lockedUntil && new Date(`${input.date}T12:00:00`) <= access.user.organization.lockedUntil)
+    return NextResponse.json({ error: 'Cette date appartient à un exercice clôturé.' }, { status: 409 });
   const entry = await access.db.journalEntry.create({
     data: {
       date: new Date(`${input.date}T12:00:00`),

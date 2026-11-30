@@ -16,9 +16,16 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const run = await access.db.payrollRun.findUnique({ where: { id } });
   if (!run) return NextResponse.json({ error: 'Paie introuvable.' }, { status: 404 });
   const { action } = parsed.data;
+  const lockedUntil = access.user.organization.lockedUntil;
+  if (action === 'reopen' && lockedUntil && run.validatedAt && run.validatedAt <= lockedUntil)
+    return NextResponse.json({ error: 'Cette paie appartient à un exercice clôturé : elle ne peut plus être rouverte.' }, { status: 409 });
+  // Rejeu (saisie hors ligne) : l'état visé est déjà atteint.
+  if ({ validate: 'VALIDATED', pay: 'PAID', reopen: 'DRAFT' }[action] === run.status) return NextResponse.json({ run, replayed: true });
   const allowed = { validate: run.status === 'DRAFT', pay: run.status === 'VALIDATED', reopen: run.status === 'VALIDATED' }[action];
   if (!allowed) return NextResponse.json({ error: 'Action impossible dans l’état actuel de la paie.' }, { status: 409 });
   if (action === 'reopen' && access.user.role !== 'DG') return NextResponse.json({ error: 'Seul le DG peut rouvrir une paie validée.' }, { status: 403 });
+  // Rouvrir : l'écriture de paie sera repassée à la prochaine validation.
+  if (action === 'reopen') await access.db.journalEntry.deleteMany({ where: { source: { in: [`payroll:${id}`, `payroll-paid:${id}`] } } });
   const updated = await access.db.payrollRun.update({
     where: { id },
     data:

@@ -138,3 +138,46 @@ describe('sites et rôles personnalisés', () => {
     assert.deepEqual(nav.slice(0, 2).map((g) => g.items.map((i) => i.url)), [['/dashboard/finance-team/pos'], ['/dashboard/depot-team/stock']]);
   });
 });
+
+describe('droits serveur des rôles personnalisés', () => {
+  it('n’ouvre que les API des pages du rôle', async () => {
+    const { apiAllowedForPages } = await import('../src/config/api-permissions');
+    const cashier = ['/dashboard/finance-team/pos'];
+    assert.ok(apiAllowedForPages('/api/pos/sales', cashier));
+    assert.ok(apiAllowedForPages('/api/notifications/123', cashier));
+    assert.ok(!apiAllowedForPages('/api/entries/expense', cashier));
+    assert.ok(!apiAllowedForPages('/api/finance/payments', cashier));
+    assert.ok(!apiAllowedForPages('/api/accounting/entries', cashier));
+    assert.ok(apiAllowedForPages('/api/entries/expense', ['/dashboard/finance-team/expenses']));
+    assert.ok(!apiAllowedForPages('/api/inconnue', cashier));
+    assert.ok(!apiAllowedForPages(null, cashier));
+  });
+});
+
+describe('clôture des périodes', () => {
+  it('refuse les écritures datées avant la clôture et vérifie les modifications', async () => {
+    const { lockDecision } = await import('../src/lib/tenant-scope');
+    const lock = new Date('2025-12-31T23:59:59Z');
+    assert.equal(lockDecision('JournalEntry', 'create', { data: { date: new Date('2025-06-01') } }, lock), 'reject');
+    assert.equal(lockDecision('JournalEntry', 'create', { data: { date: new Date('2026-01-02') } }, lock), 'ok');
+    assert.equal(lockDecision('Invoice', 'update', { where: { id: 'x' }, data: { paidAmount: 10 } }, lock), 'ok');
+    assert.equal(lockDecision('Invoice', 'update', { where: { id: 'x' }, data: { subtotal: 10 } }, lock), 'check');
+    assert.equal(lockDecision('Payment', 'delete', { where: { id: 'x' } }, lock), 'check');
+    assert.equal(lockDecision('Customer', 'delete', { where: { id: 'x' } }, lock), 'ok');
+    assert.equal(lockDecision('Payment', 'delete', { where: { id: 'x' } }, null), 'ok');
+  });
+
+  it('amortit au prorata, clôture le résultat et passe l’inventaire', async () => {
+    const { accumulatedDepreciation, depreciationAccount, closingEntry, inventoryEntry, isBalanced } = await import('../src/lib/accounting/ledger');
+    const asset = { id: 'a', name: 'Camion', accountCode: '245', acquiredAt: new Date('2025-01-01T00:00:00Z'), cost: 36500, usefulLifeYears: 5, paidFrom: '521' };
+    assert.equal(accumulatedDepreciation(asset, new Date('2026-01-01T00:00:00Z')), 7300);
+    assert.equal(accumulatedDepreciation(asset, new Date('2040-01-01T00:00:00Z')), 36500);
+    assert.equal(depreciationAccount('245'), '2845');
+    const closing = closingEntry([{ account: '701', label: '', debit: 0, credit: 1000, balance: -1000 }, { account: '605', label: '', debit: 400, credit: 0, balance: 400 }], new Date('2025-12-31'), 'closing:2025');
+    assert.ok(isBalanced(closing));
+    assert.equal(closing.lines.find((l) => l.account === '131')?.credit, 600);
+    const inventory = inventoryEntry({ goods: 100, materials: 0, finished: 0 }, { goods: 250, materials: 50, finished: 0 }, new Date('2025-12-31'), 'inventory:2025');
+    assert.ok(isBalanced(inventory));
+    assert.equal(inventory.lines.find((l) => l.account === '6031')?.credit, 150);
+  });
+});

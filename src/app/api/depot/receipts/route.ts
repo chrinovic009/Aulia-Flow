@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const receiptInput = z.object({
   lotId: z.string().min(1),
@@ -18,7 +19,7 @@ export async function GET() {
   return NextResponse.json(receipts, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const access = await authorizeApi(['DEPOT']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -46,4 +47,11 @@ export async function POST(request: Request) {
     const status = message === 'LOT_NON_RECEVABLE' ? 409 : message === 'QUANTITE_INCORRECTE' ? 400 : 409;
     return NextResponse.json({ error: message || 'La réception a échoué.' }, { status });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'depot-receipts', () => handlePOST(request));
 }

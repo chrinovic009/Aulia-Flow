@@ -50,3 +50,27 @@ npm run db:generate
 ```
 
 La migration ajoute les modules `registers` (toutes les entreprises) et `purchasing` (celles qui suivent un stock).
+
+## Comptabilité tenue au fil de l'eau et clôture
+
+Chaque pièce (facture, ticket, encaissement, dépense, réception d'achat, paie, immobilisation) produit une écriture enregistrée une seule fois (`JournalEntry.source` unique). Les états sont des agrégats SQL : ils restent rapides avec des centaines de milliers d'opérations. Les écritures manquantes sont rattrapées à l'ouverture de la Comptabilité et à chaque analyse planifiée.
+
+La **clôture d'exercice** (DG) passe les amortissements (linéaires, prorata temporis), l'inventaire des stocks (stock final valorisé au dernier coût connu, annulation du stock initial, comptes 603/736), puis le résultat (131/139), et verrouille la période : plus aucune pièce datée avant la clôture ne peut être créée, modifiée ou supprimée (contrôle au niveau de l'accès aux données). Seul le dernier exercice clôturé peut être rouvert, par le DG.
+
+La **TVA** se saisit sur les factures, tickets, bons de commande fournisseurs et dépenses (TVA récupérable). La déclaration de TVA en découle.
+
+## Rôles personnalisés : droits côté serveur
+
+Chaque API est rattachée aux pages qui l'utilisent (`src/config/api-permissions.ts`). Un compte doté d'un rôle personnalisé ne peut appeler que les API de ses pages : un « Caissier » limité à la caisse ne peut pas enregistrer de dépense, même en appelant l'API directement.
+
+## Prix par point de vente et devises
+
+Chaque point de vente peut avoir ses propres prix (Sites & points de vente › Prix par point de vente) ; la caisse applique le prix du point de vente, sinon le prix général, et le serveur impose ce prix. Les taux de change se saisissent dans Facturation ; la caisse accepte un paiement dans une autre devise, converti au dernier taux (montant, devise et taux remis sont conservés).
+
+## Hors ligne : modifications et décisions
+
+En plus des nouvelles saisies, sont gardées sur l'appareil et rejouées sans doublon : modifications et suppressions de fiches, décisions de sortie, préparation de commandes, réceptions de lots et d'achats, règlements fournisseurs, congés, actions de paie, pointage. À la reprise, le serveur revérifie tout ; une décision devenue impossible (stock épuisé entre-temps) est mise de côté « à revoir ».
+
+## Langue
+
+Le français est la langue par défaut. Chaque utilisateur peut passer l'interface en anglais (Profil › Préférences). Les textes sont traduits par un dictionnaire unique (`src/lib/i18n/en.ts`, texte français → anglais) : pour traduire un nouvel écran, il suffit d'y ajouter ses textes. Les données saisies par l'entreprise (noms, fiches) ne sont pas traduites.

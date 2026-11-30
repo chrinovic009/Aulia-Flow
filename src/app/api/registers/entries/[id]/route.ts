@@ -32,7 +32,13 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 }
 
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const loaded = await loadEntry((await params).id);
+  const { id } = await params;
+  const loaded = await loadEntry(id);
+  // Déjà supprimée (rejeu hors ligne) : rien à faire.
+  if ('response' in loaded && loaded.response.status === 404) {
+    const access = await authorizeApi(TENANT_ROLES, { anyModule: ['registers'] });
+    if (!('response' in access) && !(await access.db.recordEntry.findUnique({ where: { id }, select: { id: true } }))) return NextResponse.json({ ok: true, replayed: true });
+  }
   if ('response' in loaded) return loaded.response;
   const { access, entry } = loaded;
   await access.db.recordEntry.delete({ where: { id: entry.id } });

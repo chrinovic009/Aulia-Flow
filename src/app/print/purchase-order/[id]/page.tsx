@@ -48,8 +48,14 @@ export default async function PurchaseOrderPrint({ params }: Props) {
           ))}
         </tbody>
       </table>
-      <div className='mt-6 ml-auto flex w-72 justify-between border-t border-neutral-800 pt-1 text-base font-semibold tabular-nums'>
-        <span>Total</span>
+      {Number(order.taxAmount) > 0 ? (
+        <div className='mt-6 ml-auto w-72 space-y-1 tabular-nums'>
+          <div className='flex justify-between'><span>Total HT</span><span>{money(Number(order.total) - Number(order.taxAmount), cur)}</span></div>
+          <div className='flex justify-between'><span>TVA {Number(order.taxRate)} %</span><span>{money(Number(order.taxAmount), cur)}</span></div>
+        </div>
+      ) : null}
+      <div className='mt-2 ml-auto flex w-72 justify-between border-t border-neutral-800 pt-1 text-base font-semibold tabular-nums'>
+        <span>Total{Number(order.taxAmount) > 0 ? ' TTC' : ''}</span>
         <span>{money(Number(order.total), cur)}</span>
       </div>
       <div className='mt-16 grid grid-cols-2 gap-10 text-center text-xs text-neutral-600'>

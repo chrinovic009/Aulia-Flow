@@ -74,10 +74,11 @@ export const GUIDE: GuideSection[] = [
     title: 'Comptabilité',
     audience: 'Comptable, Finance, Direction',
     steps: [
-      'Tout est comptabilisé automatiquement : ventes, encaissements, dépenses, réceptions d’achats, paies.',
+      'Tout est comptabilisé automatiquement : ventes, encaissements, dépenses, réceptions d’achats, paies, immobilisations.',
       'Choisissez la période puis consultez le journal, le grand livre d’un compte, la balance, le compte de résultat, le bilan et la TVA.',
       'Les écritures particulières (capital, emprunts, amortissements, stock de fin d’année) se passent dans « Écriture manuelle » ; elle doit être équilibrée.',
-      'Exportez journal et balance au format Excel (CSV) pour votre expert-comptable.'
+      'Exportez journal et balance au format Excel (CSV) pour votre expert-comptable.',
+      'En fin d’année, le DG clôture l’exercice : amortissements, inventaire, résultat ; la période est alors verrouillée.'
     ]
   },
   {
@@ -102,4 +103,62 @@ export const GUIDE: GuideSection[] = [
       'Ne vous déconnectez pas tant que des saisies attendent : elles ne partent que sous votre compte.'
     ]
   }
+];
+
+export const GUIDE_EN: GuideSection[] = [
+  { id: 'demarrer', title: 'Getting started', audience: 'Everyone', steps: [
+    'Sign in with the username and temporary PIN you received, then choose your password.',
+    'The left menu only shows what concerns your position and the modules your company enabled.',
+    'On a phone, open the browser menu and choose “Add to home screen” to install Aulia Flow like an app.',
+    'The bell shows your notifications; “Intelligence” explains alerts and forecasts.'
+  ] },
+  { id: 'dg', title: 'Setting up the company', audience: 'Managing Director', steps: [
+    'Company settings: fill in the legal name, RCCM, national ID, tax number, address and logo; tick VAT if you are registered.',
+    'Sites & points of sale: create your plants, warehouses, shops and branches, then assign the accounts that work on a single site.',
+    'User access: invite your Manager; they will invite the other teams with their real job titles.',
+    'Custom roles: build tailored roles (cashier, accountant, pharmacist…) by ticking the allowed pages, then assign them.',
+    'Design registers: install your sector templates or create your own records (patients, students, rooms, contracts…).'
+  ] },
+  { id: 'caisse', title: 'Counter sales', audience: 'Tills and points of sale', steps: [
+    'Open “Point of sale”, tap items to add them to the receipt, adjust quantities with − and +.',
+    'Add an item that is not in the catalogue with its description and price at the bottom of the screen.',
+    'Choose the payment method; for cash, enter the amount received to see the change.',
+    '“Charge” records the sale, takes the stock out of the point of sale and opens the receipt for printing.',
+    'Without network, the sale is kept on the device and sent automatically when the connection returns.'
+  ] },
+  { id: 'factures', title: 'Invoicing and payments', audience: 'Finance and management', steps: [
+    'Invoicing › New invoice: choose or create the customer, add lines, the due date and VAT if needed.',
+    'Click an invoice number to print it or save it as a PDF with your logo.',
+    'Payments are recorded in “Tills & receipts”; the invoice balance updates.'
+  ] },
+  { id: 'achats', title: 'Purchasing and receiving', audience: 'Management, logistics, finance', steps: [
+    'Suppliers & purchasing: add your suppliers, then create a purchase order with its lines.',
+    'On delivery, open the order and enter the quantities received (or “All received”): stock is updated.',
+    'Finance records supplier payments from the same order; the order can be printed for signature.'
+  ] },
+  { id: 'rh', title: 'Staff, attendance, leave and payroll', audience: 'Management, Manager, Finance', steps: [
+    'HR & payroll › Staff: create each employee with base salary, allowances and number of dependants.',
+    'Attendance: every day, mark only absences, late arrivals and leave; everyone is present by default.',
+    'Leave: record the request, then approve or reject it; approved leave appears in attendance.',
+    'Payroll: choose the month and “Run payroll” (CNSS, IPR, INPP, ONEM, absences). Check, approve, then mark as paid.',
+    'Each payslip can be printed from the payroll. Rates are set in “Payroll settings” (Managing Director).'
+  ] },
+  { id: 'compta', title: 'Accounting', audience: 'Accountant, Finance, Management', steps: [
+    'Everything is posted automatically: sales, receipts, expenses, purchase receipts, payrolls, fixed assets.',
+    'Choose the period then view the journal, an account’s ledger, the trial balance, income statement, balance sheet and VAT.',
+    'Special entries (capital, loans, adjustments) go in “Manual entry”; it must balance.',
+    'At year end, the Managing Director closes the year: depreciation, stock count, result — then the period is locked.'
+  ] },
+  { id: 'registres', title: 'Custom registers', audience: 'Authorised positions', steps: [
+    'Registers: open a register, “New record”, fill in the fields; fields marked * are required.',
+    'Find a record with the search bar; tap a record to edit it.',
+    '“Export” downloads all records in Excel format.'
+  ] },
+  { id: 'hors-ligne', title: 'Working offline', audience: 'Everyone', steps: [
+    'Open at least once, with network, the pages you will need: they stay available offline.',
+    'Without network, an orange “Offline” indicator appears at the top; keep selling, filling records, attendance and entries.',
+    'When the network returns, everything is sent automatically, in order, without duplicates. Tap the indicator to see what is waiting.',
+    'If the server rejects an entry (insufficient stock, for example), it appears “to review” with the reason: enter it again.',
+    'Do not sign out while entries are waiting: they are only sent under your account.'
+  ] }
 ];

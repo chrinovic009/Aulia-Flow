@@ -209,7 +209,8 @@ function getForms(section: string, role: string, options: EntryOptions, { t, mod
           f('category', 'Catégorie (achats, carburant, maintenance, salaires…)'),
           f('description', 'Description', 'textarea'),
           f('supplier', 'Fournisseur / bénéficiaire', 'text', false),
-          f('amount', `Montant (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
+          f('amount', `Montant TTC (${cs})`, 'number', true, { min: '0.01', step: '0.01' }),
+          f('taxAmount', `dont TVA récupérable (${cs})`, 'number', false, { min: '0', step: '0.01' }),
           f('invoiceRef', 'Référence de facture', 'text', false),
           f('spentAt', 'Date', 'date')
         ]
@@ -723,36 +724,18 @@ function EntryFormCard({ form, currencySymbol }: { form: EntryForm; currencySymb
         headers['Idempotency-Key'] = paymentKey.current;
       }
       const endpoint = form.endpoint;
-      // Saisies terrain et encaissements : gardées sur l'appareil sans réseau, puis rejouées sans doublon.
-      const offlineCapable = endpoint.startsWith('/api/entries/') || endpoint === '/api/finance/payments';
+      // Toutes les saisies et décisions : gardées sur l'appareil sans réseau, rejouées sans doublon.
       let queued = false;
-      if (offlineCapable) {
-        const result = await submitOrQueue({
-          url: endpoint,
-          method: 'POST',
-          body,
-          label: form.title,
-          idempotencyKey: headers['Idempotency-Key'] ?? crypto.randomUUID()
-        });
-        if (result.status === 'queued') queued = true;
-        else if (!result.ok)
-          throw new Error((result.json as { error?: string }).error ?? `L’API a répondu avec l’erreur HTTP ${result.httpStatus}. Consultez les journaux du serveur.`);
-      } else {
-        if (!navigator.onLine) throw new Error('Cette décision demande le réseau : elle s’appuie sur l’état à jour des stocks et des crédits.');
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(body)
-        });
-        const responseText = await response.text();
-        let data: { error?: string } = {};
-        try {
-          data = JSON.parse(responseText) as { error?: string };
-        } catch {
-          data = {};
-        }
-        if (!response.ok) throw new Error(data.error ?? `L’API a répondu avec l’erreur HTTP ${response.status}. Consultez les journaux du serveur.`);
-      }
+      const result = await submitOrQueue({
+        url: endpoint,
+        method: 'POST',
+        body,
+        label: form.title,
+        idempotencyKey: headers['Idempotency-Key'] ?? crypto.randomUUID()
+      });
+      if (result.status === 'queued') queued = true;
+      else if (!result.ok)
+        throw new Error((result.json as { error?: string }).error ?? `L’API a répondu avec l’erreur HTTP ${result.httpStatus}. Consultez les journaux du serveur.`);
       formElement.reset();
       setSelectedShipmentId('');
       setSelectedCustomerId('');

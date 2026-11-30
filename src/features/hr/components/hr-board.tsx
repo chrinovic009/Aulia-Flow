@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatMoney, type CurrencyKey } from '@/lib/organization/catalog';
-import type { PayrollSettings } from '@/lib/payroll/compute';
+import { computePayslip, type PayrollSettings } from '@/lib/payroll/compute';
 import { submitOrQueue } from '@/lib/offline/client';
 
 export type HrTab = 'employees' | 'time' | 'leaves' | 'payroll' | 'settings';
@@ -70,11 +70,12 @@ const blankEmployee = (): Omit<Employee, 'id' | 'site'> & { id?: string } => ({
   active: true
 });
 
+/** Envoie l'action ; sans réseau elle est gardée et rejouée sans doublon. */
 async function send(url: string, method: string, body: unknown) {
-  const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.error ?? 'Opération refusée.');
-  return json;
+  const result = await submitOrQueue({ url, method: method as 'POST' | 'PATCH', body, label: 'RH : action', idempotencyKey: crypto.randomUUID() });
+  if (result.status === 'queued') return { queued: true };
+  if (!result.ok) throw new Error((result.json as { error?: string }).error ?? 'Opération refusée.');
+  return result.json;
 }
 
 export function HrBoard({
@@ -109,6 +110,8 @@ export function HrBoard({
   const [leave, setLeave] = useState({ employeeId: '', kind: 'Congé annuel', startDate: '', endDate: '', reason: '' });
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [params, setParams] = useState(settings);
+  const [sim, setSim] = useState({ baseSalary: '', allowances: '', nonTaxableAllowances: '', dependents: '0' });
+  const simulated = Number(sim.baseSalary) > 0 ? computePayslip({ baseSalary: Number(sim.baseSalary), allowances: Number(sim.allowances) || 0, nonTaxableAllowances: Number(sim.nonTaxableAllowances) || 0, dependents: Number(sim.dependents) || 0, absenceDays: 0 }, params, Math.max(1, employees.filter((e) => e.active).length)) : null;
   const [openRun, setOpenRun] = useState<string | null>(runs[0]?.id ?? null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -322,6 +325,11 @@ export function HrBoard({
 
       {tab === 'payroll' ? (
         <div className='space-y-3'>
+          {!settings.validatedBy ? (
+            <div className='rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200'>
+              Les paramètres de paie (CNSS, IPR, INPP, ONEM) n’ont pas encore été validés par votre comptable. Faites-les vérifier dans « Paramètres de paie » avant de payer des salaires.
+            </div>
+          ) : null}
           <Card className='af-rise'>
             <CardContent className='flex flex-wrap items-end gap-2 pt-6'>
               <div className='space-y-1'>
@@ -447,6 +455,32 @@ export function HrBoard({
                   <Input type='number' step='any' value={rate} onChange={(e) => setParams({ ...params, iprBrackets: params.iprBrackets.map((b, i) => (i === index ? ([b[0], Number(e.target.value)] as [number | null, number]) : b)) })} aria-label='Taux %' />
                 </div>
               ))}
+            </div>
+            <div className='space-y-2 rounded-lg border p-3'>
+              <Label>Simulateur de bulletin (pour vérification par le comptable)</Label>
+              <div className='grid gap-2 sm:grid-cols-4'>
+                <Input type='number' placeholder='Salaire de base' value={sim.baseSalary} onChange={(e) => setSim({ ...sim, baseSalary: e.target.value })} />
+                <Input type='number' placeholder='Primes imposables' value={sim.allowances} onChange={(e) => setSim({ ...sim, allowances: e.target.value })} />
+                <Input type='number' placeholder='Indemnités non imposables' value={sim.nonTaxableAllowances} onChange={(e) => setSim({ ...sim, nonTaxableAllowances: e.target.value })} />
+                <Input type='number' placeholder='Personnes à charge' value={sim.dependents} onChange={(e) => setSim({ ...sim, dependents: e.target.value })} />
+              </div>
+              {simulated ? (
+                <div className='grid gap-1 text-sm tabular-nums sm:grid-cols-2'>
+                  <span>Brut : {money(simulated.gross)}</span>
+                  <span>CNSS salarié : {money(simulated.cnssEmployee)}</span>
+                  <span>Revenu imposable : {money(simulated.taxable)}</span>
+                  <span>IPR : {money(simulated.ipr)}</span>
+                  <span className='font-semibold'>Net à payer : {money(simulated.net)}</span>
+                  <span>Charges patronales : {money(simulated.employerCharges)} (CNSS {money(simulated.details.cnssEmployer)}, INPP {money(simulated.details.inpp)}, ONEM {money(simulated.details.onem)})</span>
+                </div>
+              ) : null}
+            </div>
+            <div className='grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end'>
+              <div className='space-y-1.5'>
+                <Label htmlFor='pay-validated'>Paramètres vérifiés par (comptable)</Label>
+                <Input id='pay-validated' placeholder='Nom du comptable ou du cabinet' value={params.validatedBy ?? ''} onChange={(e) => setParams({ ...params, validatedBy: e.target.value, validatedAt: e.target.value ? new Date().toISOString().slice(0, 10) : undefined })} />
+              </div>
+              {params.validatedAt ? <span className='text-muted-foreground text-xs'>Validé le {params.validatedAt}</span> : null}
             </div>
             <Feedback />
             <div>

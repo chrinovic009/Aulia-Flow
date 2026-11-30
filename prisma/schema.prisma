@@ -103,6 +103,8 @@ model Organization {
   vatRate      Decimal          @default(16) @db.Decimal(5, 2)
   /// Paramètres de paie (taux CNSS, IPR, INPP, ONEM…), modifiables par l'entreprise
   payrollSettings Json?
+  /// Comptabilité clôturée jusqu'à cette date incluse : plus aucune écriture ni modification avant.
+  lockedUntil  DateTime?
   /// Organisation interne d'AULIA (comptes de la plateforme), exclue des entreprises clientes.
   isPlatform   Boolean          @default(false)
   active       Boolean          @default(true)
@@ -144,6 +146,8 @@ model Organization {
   leaveRequests       LeaveRequest[]
   timeRecords         TimeRecord[]
   payrollRuns         PayrollRun[]
+  exchangeRates       ExchangeRate[]
+  fixedAssets         FixedAsset[]
   shipments           Shipment[]
   suppliers           Supplier[]
   stockMovements      StockMovement[]
@@ -214,6 +218,10 @@ model AppUser {
   /// Rôle personnalisé : limite l'accès aux pages choisies par le DG
   customRoleId String?
   customRole  CustomRole?  @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  /// Recevoir les notifications par e-mail
+  emailAlerts Boolean      @default(true)
+  /// Langue de l'interface (fr par défaut, en)
+  locale      String       @default("fr")
   /// Administrateur de la plateforme AULIA : crée et gère les entreprises clientes.
   isPlatformAdmin Boolean @default(false)
   active      Boolean  @default(true)
@@ -396,6 +404,8 @@ model DepotTransfer {
 }
 
 model Tariff {
+  /// Prix propre à un point de vente (null = tous)
+  siteId       String?
   id           String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -649,6 +659,10 @@ model InvoiceLine {
 }
 
 model Payment {
+  /// Montant réellement remis dans une autre devise (converti dans amount)
+  foreignAmount   Decimal? @db.Decimal(20, 2)
+  foreignCurrency Currency?
+  exchangeRate    Decimal? @db.Decimal(20, 6)
   /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
   siteId         String?
   id          String      @id @default(cuid())
@@ -900,6 +914,8 @@ model AppNotification {
   body      String
   href      String?
   readAt    DateTime?
+  /// Envoi par e-mail : null = à envoyer (si l'utilisateur l'accepte)
+  emailedAt DateTime?
   createdAt DateTime @default(now())
   user      AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -949,6 +965,9 @@ model Supplier {
 
 /// Bon de commande fournisseur.
 model PurchaseOrder {
+  /// TVA récupérable incluse dans le total
+  taxRate        Decimal  @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal  @default(0) @db.Decimal(20, 2)
   /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
   siteId         String?
   id             String   @id @default(cuid())
@@ -1099,11 +1118,14 @@ model JournalEntry {
   journal        String        @default("OD")
   label          String
   reference      String?
+  /// Pièce d'origine d'une écriture automatique (ex. invoice:<id>) ; null pour une écriture manuelle
+  source         String?
   createdById    String
   createdAt      DateTime      @default(now())
   lines          JournalLine[]
 
   @@index([organizationId, date])
+  @@unique([organizationId, source])
 }
 
 model JournalLine {
@@ -1255,4 +1277,37 @@ model AuthThrottle {
   windowStart DateTime  @default(now())
   lockedUntil DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+/// Taux de change : 1 unité de `currency` = `rate` unités de la devise de l'entreprise.
+model ExchangeRate {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  currency       Currency
+  rate           Decimal      @db.Decimal(20, 6)
+  validFrom      DateTime     @default(now())
+  createdById    String
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, currency, validFrom])
+}
+
+/// Immobilisation amortie linéairement (bâtiment, machine, véhicule, logiciel…).
+model FixedAsset {
+  id              String       @id @default(cuid())
+  organizationId  String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name            String
+  /// Compte d'immobilisation SYSCOHADA (ex. 241, 245, 213)
+  accountCode     String
+  acquiredAt      DateTime
+  cost            Decimal      @db.Decimal(20, 2)
+  usefulLifeYears Decimal      @db.Decimal(5, 2)
+  /// Compte crédité à l'acquisition : 521 banque, 571 caisse, 481 fournisseur d'immobilisation
+  paidFrom        String       @default("521")
+  disposedAt      DateTime?
+  siteId          String?
+  createdById     String
+  createdAt       DateTime     @default(now())
 }

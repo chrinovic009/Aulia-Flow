@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { apiAllowedForPages } from '@/config/api-permissions';
 import { notFound, redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { rootDb, withDatabaseReadRetry } from '@/lib/db';
@@ -87,7 +88,7 @@ function toContext(session: NonNullable<Awaited<ReturnType<typeof readSession>>>
   return {
     user: session.user as TenantContext['user'],
     organization,
-    db: tenantDb(session.user.organizationId, organization.currency, siteId),
+    db: tenantDb(session.user.organizationId, organization.currency, siteId, session.user.organization.lockedUntil),
     grants: grantsFor(session.user),
     siteId
   };
@@ -155,6 +156,10 @@ export async function authorizeApi(allowedRoles: readonly AppRole[], options: Ap
   const allowed = options.strictRole ? allowedRoles.includes(session.user.role as AppRole) && !context.grants.pages : allowedRoles.some((role) => hasRole(context, role));
   if (!allowed) {
     return { response: NextResponse.json({ error: 'Accès refusé pour ce rôle.' }, { status: 403 }) };
+  }
+  // Rôle personnalisé : l'API doit servir l'une de ses pages (droits fins côté serveur).
+  if (context.grants.pages && !apiAllowedForPages((await headers()).get('x-aulia-pathname'), context.grants.pages)) {
+    return { response: NextResponse.json({ error: 'Cette action ne fait pas partie de votre rôle.' }, { status: 403 }) };
   }
   if (options.anyModule?.length && !options.anyModule.some((key) => context.organization.modules.includes(key))) {
     return { response: NextResponse.json({ error: 'Ce module n’est pas activé pour votre entreprise.' }, { status: 403 }) };

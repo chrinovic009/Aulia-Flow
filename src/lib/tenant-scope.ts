@@ -51,7 +51,9 @@ export const ORGANIZATION_MODELS = new Set([
   'Employee',
   'LeaveRequest',
   'TimeRecord',
-  'PayrollRun'
+  'PayrollRun',
+  'ExchangeRate',
+  'FixedAsset'
 ]);
 
 /** Modèles rattachés à un parent cloisonné : on filtre par la relation vers ce parent. */
@@ -197,4 +199,43 @@ export function scopeArgs(model: string, operation: string, args: Args, organiza
     next.data = stripOrganization(next.data);
   }
   return next;
+}
+
+/* ---------- Périodes comptables clôturées ---------- */
+
+/** Pour chaque modèle : la date comptable et les champs qui ne bougent plus une fois la période close (null = tous). */
+export const LOCK_RULES: Record<string, { date: string; immutable: string[] | null }> = {
+  Invoice: { date: 'issuedAt', immutable: ['subtotal', 'taxAmount', 'taxRate', 'issuedAt', 'customerId', 'kind'] },
+  Payment: { date: 'receivedAt', immutable: null },
+  Expense: { date: 'spentAt', immutable: null },
+  JournalEntry: { date: 'date', immutable: null },
+  StockMovement: { date: 'createdAt', immutable: null },
+  PurchaseOrder: { date: 'orderedAt', immutable: ['total', 'taxAmount', 'taxRate', 'orderedAt', 'supplierId'] },
+  FixedAsset: { date: 'acquiredAt', immutable: ['cost', 'acquiredAt', 'accountCode', 'usefulLifeYears', 'paidFrom'] }
+};
+
+const WRITE_WITH_WHERE = new Set(['update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
+
+/**
+ * Décision pure : `ok`, `reject` (création datée dans une période close) ou `check`
+ * (modification à vérifier en base : touche-t-elle une ligne d'une période close ?).
+ */
+export function lockDecision(model: string, operation: string, args: Args, lockedUntil: Date | null): 'ok' | 'reject' | 'check' {
+  const rule = LOCK_RULES[model];
+  if (!rule || !lockedUntil) return 'ok';
+  const rows = (data: unknown) => (Array.isArray(data) ? data : data ? [data] : []) as Data[];
+  if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') {
+    const dated = rows(args?.data).some((row) => {
+      const value = row[rule.date];
+      return value !== undefined && value !== null && new Date(value as string | Date) <= lockedUntil;
+    });
+    return dated ? 'reject' : 'ok';
+  }
+  if (!WRITE_WITH_WHERE.has(operation)) return 'ok';
+  if (operation.startsWith('delete')) return 'check';
+  const data = (operation === 'upsert' ? args?.update : args?.data) as Data | undefined;
+  if (!data) return 'ok';
+  const touched = Object.keys(data);
+  if (rule.immutable === null || touched.some((key) => rule.immutable!.includes(key))) return 'check';
+  return 'ok';
 }

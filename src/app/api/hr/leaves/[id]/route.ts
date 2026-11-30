@@ -14,6 +14,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (!parsed.success) return NextResponse.json({ error: 'Décision invalide.' }, { status: 400 });
   const leave = await access.db.leaveRequest.findUnique({ where: { id } });
   if (!leave) return NextResponse.json({ error: 'Demande introuvable.' }, { status: 404 });
+  // Rejeu de la même décision (saisie hors ligne) : rien à refaire.
+  if (leave.status === parsed.data.decision) return NextResponse.json({ ok: true, replayed: true });
   if (leave.status !== 'PENDING') return NextResponse.json({ error: 'Cette demande a déjà été traitée.' }, { status: 409 });
   await access.db.$transaction(async (tx) => {
     await tx.leaveRequest.update({ where: { id }, data: { status: parsed.data.decision, decidedById: access.user.id, decidedAt: new Date() } });

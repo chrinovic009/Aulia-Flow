@@ -6,7 +6,7 @@ import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { formatMoney, type CurrencyKey } from '@/lib/organization/catalog';
+import { CURRENCIES, formatMoney, type CurrencyKey } from '@/lib/organization/catalog';
 import { submitOrQueue } from '@/lib/offline/client';
 
 type Product = { id: string; name: string; format: string; price: number };
@@ -30,8 +30,12 @@ export function PosTerminal({
   fixedSite,
   sites,
   vat,
-  tickets
+  tickets,
+  sitePrices = {},
+  rates = []
 }: {
+  sitePrices?: Record<string, Record<string, number>>;
+  rates?: { currency: CurrencyKey; rate: number }[];
   currency: CurrencyKey;
   products: Product[];
   stockBySite: Record<string, Record<string, number>> | null;
@@ -53,6 +57,11 @@ export function PosTerminal({
   const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
 
   const stock = stockBySite ? (stockBySite[siteId] ?? {}) : null;
+  const priceOf = (product: Product) => sitePrices[siteId]?.[product.id] ?? product.price;
+  const [payCurrency, setPayCurrency] = useState<CurrencyKey>(currency);
+  const payRate = payCurrency === currency ? 1 : (rates.find((r) => r.currency === payCurrency)?.rate ?? 1);
+  const inPay = (n: number) => Math.round((n / payRate) * 100) / 100;
+  const payMoney = (n: number) => formatMoney(n, payCurrency);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? products.filter((p) => `${p.name} ${p.format}`.toLowerCase().includes(q)) : products;
@@ -60,14 +69,14 @@ export function PosTerminal({
   const net = round(cart.reduce((s, l) => s + l.quantity * l.unitPrice, 0));
   const tax = applyVat ? round((net * vat) / 100) : 0;
   const total = round(net + tax);
-  const change = mode === 'CASH' && Number(received) > total ? round(Number(received) - total) : 0;
+  const change = mode === 'CASH' && Number(received) > inPay(total) ? round(Number(received) - inPay(total)) : 0;
 
   function add(product: Product) {
     setMessage(null);
     setCart((lines) => {
       const existing = lines.find((l) => l.productId === product.id);
       if (existing) return lines.map((l) => (l === existing ? { ...l, quantity: l.quantity + 1 } : l));
-      return [...lines, { key: product.id, productId: product.id, description: `${product.name} — ${product.format}`, quantity: 1, unitPrice: product.price }];
+      return [...lines, { key: product.id, productId: product.id, description: `${product.name} — ${product.format}`, quantity: 1, unitPrice: priceOf(product) }];
     });
   }
 
@@ -77,7 +86,7 @@ export function PosTerminal({
 
   async function checkout() {
     if (!cart.length) return;
-    if (mode === 'CASH' && received && Number(received) < total) return setMessage({ tone: 'error', text: 'Montant reçu inférieur au total.' });
+    if (mode === 'CASH' && received && Number(received) < inPay(total)) return setMessage({ tone: 'error', text: 'Montant reçu inférieur au total.' });
     setBusy(true);
     setMessage(null);
     const clientId = crypto.randomUUID();
@@ -91,6 +100,7 @@ export function PosTerminal({
           ...(siteId && !fixedSite ? { siteId } : {}),
           mode,
           applyVat,
+          ...(payCurrency !== currency ? { payCurrency } : {}),
           lines: cart.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.productId ? { productId: l.productId } : {}) }))
         }
       });
@@ -99,7 +109,7 @@ export function PosTerminal({
       } else if (!result.ok) {
         return setMessage({ tone: 'error', text: (result.json as { error?: string }).error ?? 'Vente refusée.' });
       } else {
-        setMessage({ tone: 'ok', text: `Vente enregistrée${change ? ` · rendre ${money(change)}` : ''}.` });
+        setMessage({ tone: 'ok', text: `Vente enregistrée${change ? ` · rendre ${payMoney(change)}` : ''}.` });
         window.open(`/print/receipt/${clientId}?auto=1`, '_blank', 'noopener,width=420,height=640');
         router.refresh();
       }
@@ -143,7 +153,7 @@ export function PosTerminal({
                 <div className='line-clamp-2 text-sm font-medium'>{product.name}</div>
                 <div className='text-muted-foreground text-xs'>{product.format}</div>
                 <div className='mt-2 flex items-end justify-between gap-2'>
-                  <span className='font-semibold tabular-nums'>{product.price ? money(product.price) : 'Prix libre'}</span>
+                  <span className='font-semibold tabular-nums'>{priceOf(product) ? money(priceOf(product)) : 'Prix libre'}</span>
                   {available !== null ? <span className='text-muted-foreground text-xs tabular-nums'>{available} en stock</span> : null}
                 </div>
               </button>
@@ -210,6 +220,19 @@ export function PosTerminal({
               <span>Total</span>
               <span className='tabular-nums'>{money(total)}</span>
             </div>
+            {rates.length ? (
+              <div className='flex items-center justify-between gap-2 text-sm'>
+                <select className='border-input bg-background h-8 rounded-md border px-2' value={payCurrency} onChange={(e) => setPayCurrency(e.target.value as CurrencyKey)} aria-label='Devise de paiement'>
+                  <option value={currency}>Payé en {CURRENCIES[currency].symbol}</option>
+                  {rates.map((r) => (
+                    <option key={r.currency} value={r.currency}>
+                      Payé en {CURRENCIES[r.currency].symbol} (1 = {r.rate} {CURRENCIES[currency].symbol})
+                    </option>
+                  ))}
+                </select>
+                {payCurrency !== currency ? <span className='font-semibold tabular-nums'>{payMoney(inPay(total))}</span> : null}
+              </div>
+            ) : null}
             <div className='grid grid-cols-2 gap-1.5'>
               {MODES.map(([key, label]) => (
                 <button key={key} type='button' onClick={() => setMode(key)} className={`rounded-md border px-2 py-1.5 text-xs ${mode === key ? 'border-primary bg-primary/10 text-primary font-medium' : ''}`}>
@@ -220,7 +243,7 @@ export function PosTerminal({
             {mode === 'CASH' ? (
               <div className='flex items-center gap-2'>
                 <Input type='number' inputMode='decimal' min='0' step='any' placeholder='Montant reçu' value={received} onChange={(e) => setReceived(e.target.value)} />
-                <span className='text-sm whitespace-nowrap'>Rendu : <b className='tabular-nums'>{money(change)}</b></span>
+                <span className='text-sm whitespace-nowrap'>Rendu : <b className='tabular-nums'>{payMoney(change)}</b></span>
               </div>
             ) : null}
             <Button className='h-12 w-full text-base' disabled={busy || !cart.length} onClick={checkout}>

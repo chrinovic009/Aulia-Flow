@@ -45,6 +45,9 @@ services:
       DATABASE_URL: postgresql://aulia_flow:${POSTGRES_PASSWORD_URLENCODED:-${POSTGRES_PASSWORD}}@postgres:5432/aulia_flow?schema=public
       INTELLIGENCE_CRON_SECRET: ${INTELLIGENCE_CRON_SECRET:?Définissez INTELLIGENCE_CRON_SECRET}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     ports:
       - '${APP_PORT:-3000}:3000'
     depends_on:

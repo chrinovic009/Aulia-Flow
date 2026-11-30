@@ -10,6 +10,8 @@ import { cookies } from 'next/headers';
 import NextTopLoader from 'nextjs-toploader';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import '../styles/globals.css';
+import { TranslationLayer } from '@/components/i18n/translation-layer';
+import { getLocale } from '@/lib/i18n/server';
 
 const META_THEME_COLORS = {
   light: '#fbf9f4',
@@ -61,9 +63,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const activeThemeValue = cookieStore.get('active_theme')?.value;
   const isValidTheme = THEMES.some((t) => t.value === activeThemeValue);
   const themeToApply = isValidTheme ? activeThemeValue! : DEFAULT_THEME;
+  const locale = await getLocale();
 
   return (
-    <html lang='fr' suppressHydrationWarning data-theme={themeToApply} className={fontVariables}>
+    <html lang={locale} suppressHydrationWarning data-theme={themeToApply} className={fontVariables}>
       <body
         className={cn(
           'bg-background overflow-x-hidden overscroll-none font-sans antialiased'
@@ -75,6 +78,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <ThemeColorSync />
           <Providers activeThemeValue={themeToApply}>
           <Toaster />
+          <TranslationLayer locale={locale} />
           {children}
           </Providers>
           </ThemeProvider>

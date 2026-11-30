@@ -4,6 +4,8 @@ import { rootDb } from '@/lib/db';
 import { tenantDb } from '@/lib/tenant-db';
 import { buildOrganizationProfile } from '@/lib/organization/catalog';
 import { buildIntelligenceReport, publishInsightNotifications } from '@/lib/intelligence/load';
+import { syncLedger } from '@/lib/accounting/posting';
+import { dispatchPendingEmails } from '@/lib/notifications/email';
 
 function authorized(request: Request) {
   const secret = process.env.INTELLIGENCE_CRON_SECRET;
@@ -25,8 +27,10 @@ export async function POST(request: Request) {
   const results: { organization: string; insights: number; notifications: number; error?: string }[] = [];
   for (const organization of organizations) {
     const profile = buildOrganizationProfile(organization);
-    const db = tenantDb(organization.id, profile.currency);
+    const db = tenantDb(organization.id, profile.currency, null, organization.lockedUntil);
     try {
+      // Comptabilité tenue à jour même si personne n'ouvre la page Comptabilité.
+      if (profile.modules.includes('accounting')) await syncLedger(db, { id: organization.id, producesGoods: profile.modules.includes('production'), lockedUntil: organization.lockedUntil });
       const report = await buildIntelligenceReport(db, profile);
       const notifications = await publishInsightNotifications(db, report);
       results.push({ organization: organization.slug, insights: report.insights.length, notifications });
@@ -34,5 +38,6 @@ export async function POST(request: Request) {
       results.push({ organization: organization.slug, insights: 0, notifications: 0, error: error instanceof Error ? error.message : 'Erreur' });
     }
   }
-  return NextResponse.json({ scannedAt: new Date().toISOString(), results });
+  const emails = await dispatchPendingEmails().catch(() => ({ sent: 0, failed: 0 }));
+  return NextResponse.json({ scannedAt: new Date().toISOString(), results, emails });
 }

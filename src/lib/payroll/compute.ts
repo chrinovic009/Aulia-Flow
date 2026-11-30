@@ -29,7 +29,10 @@ export const payrollSettingsSchema = z.object({
   /** Francs congolais pour une unité de la devise de paie (1 si la paie est en CDF) */
   cdfPerUnit: z.coerce.number().positive().default(1),
   /** Jours ouvrables par mois, pour la retenue sur absence non justifiée */
-  workingDays: z.coerce.number().int().min(20).max(31).default(26)
+  workingDays: z.coerce.number().int().min(20).max(31).default(26),
+  /** Validation des paramètres par le comptable de l'entreprise (nom et date) */
+  validatedBy: z.string().trim().max(120).optional(),
+  validatedAt: z.string().max(40).optional()
 });
 export type PayrollSettings = z.infer<typeof payrollSettingsSchema>;
 

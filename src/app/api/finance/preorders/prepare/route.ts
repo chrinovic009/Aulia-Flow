@@ -4,10 +4,11 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { formatMoney } from '@/lib/organization/catalog';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { withIdempotency } from '@/lib/idempotency';
 
 const inputSchema = z.object({ preorderId: z.string().min(1) });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const access = await authorizeApi(['FINANCE']);
   if ('response' in access) return access.response;
   const { db } = access;
@@ -54,4 +55,11 @@ export async function POST(request: Request) {
     const missing = message === 'TARIF_MANQUANT';
     return NextResponse.json({ error: missing ? `Aucun tarif actif pour ${missingTariffFor}. Dans Marketing > Tarification, créez un tarif pour ce produit et cette catégorie (ou choisissez « TOUS » ; la casse est ignorée), avec une période de validité incluant aujourd’hui.` : message === 'COMMANDE_DEJA_TRAITEE' ? 'Commande absente, déjà traitée ou déjà associée à un bon.' : 'La préparation de la commande a échoué.' }, { status: missing ? 422 : 409 });
   }
+}
+
+/** Rejouable sans doublon (même `Idempotency-Key`), notamment après une saisie hors ligne. */
+export async function POST(request: Request) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, 'preorders-prepare', () => handlePOST(request));
 }

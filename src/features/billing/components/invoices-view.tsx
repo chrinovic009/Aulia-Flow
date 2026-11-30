@@ -4,10 +4,13 @@ import { requirePathAccess } from '@/lib/auth/app-access';
 import { rootDb } from '@/lib/db';
 import { formatMoney } from '@/lib/organization/catalog';
 import { InvoiceComposer, type InvoiceRow } from './invoice-composer';
+import { RatesCard } from '@/features/finance/components/rates-card';
+import { latestRates } from '@/lib/finance/rates';
 
 /** Facturation : factures de services et de ventes, soldes, nouvelle facture. */
 export async function InvoicesView({ path }: { path: string }) {
-  const { db, organization } = await requirePathAccess(path);
+  const { db, organization, user } = await requirePathAccess(path);
+  const rates = await latestRates(db);
   const [invoices, customers, products] = await Promise.all([
     db.invoice.findMany({ include: { customer: { select: { name: true } }, lines: true }, orderBy: { issuedAt: 'desc' }, take: 300 }),
     db.customer.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 2000 }),
@@ -52,6 +55,7 @@ export async function InvoicesView({ path }: { path: string }) {
             </Card>
           ))}
         </div>
+        <RatesCard base={organization.currency} rates={rates} canEdit={user.role === 'DG' || user.role === 'FINANCE'} />
         <InvoiceComposer
           invoices={rows}
           customers={customers.map((customer) => ({ value: customer.id, label: customer.name }))}

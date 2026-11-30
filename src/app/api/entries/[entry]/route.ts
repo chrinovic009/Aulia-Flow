@@ -103,9 +103,11 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
     description: str.min(3).max(500),
     supplier: str.max(160).optional(),
     amount: positiveMoney,
+    /** TVA récupérable comprise dans le montant */
+    taxAmount: z.coerce.number().min(0).optional(),
     invoiceRef: str.max(100).optional(),
     spentAt: z.string()
-  }),
+  }).refine((v) => !v.taxAmount || v.taxAmount < Number(v.amount), { message: 'La TVA doit être inférieure au montant.' }),
   'supply-request': z.object({
     materialId: str.min(1),
     quantity: z.number().positive(),
@@ -437,9 +439,9 @@ async function handleEntry(request: Request, context: { params: Promise<{ entry:
             supplier: (value.supplier as string) || null,
             amount: value.amount as string,
             invoiceRef: (value.invoiceRef as string) || null,
+            taxAmount: Number(value.taxAmount ?? 0),
             spentAt: new Date(value.spentAt as string),
-            spentById: userId,
-            currency: 'CDF'
+            spentById: userId
           }
         });
         break;
