@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { withIdempotency } from '@/lib/idempotency';
 import { authorizeApi, type AppRole } from '@/lib/auth/app-access';
 import type { ModuleKey } from '@/lib/organization/catalog';
 import { evaluateQuality, qualityParametersSchema } from '@/lib/quality';
@@ -255,7 +256,14 @@ const schemas: Record<EntryName, z.ZodTypeAny> = {
   'manager-shipment-approval': z.object({ shipmentId: str.min(1), reason: str.min(5).max(500) })
 };
 
+/** Rejouer une saisie faite hors ligne (même `Idempotency-Key`) ne la crée pas deux fois. */
 export async function POST(request: Request, context: { params: Promise<{ entry: string }> }) {
+  const access = await authorizeApi(['DG', 'MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']);
+  if ('response' in access) return access.response;
+  return withIdempotency(access.db, request, `entries:${(await context.params).entry}`, () => handleEntry(request, context));
+}
+
+async function handleEntry(request: Request, context: { params: Promise<{ entry: string }> }) {
   const { entry: rawEntry } = await context.params;
   if (!Object.hasOwn(roleByEntry, rawEntry))
     return NextResponse.json({ error: 'Formulaire inconnu.' }, { status: 404 });
@@ -363,7 +371,7 @@ export async function POST(request: Request, context: { params: Promise<{ entry:
           const shipment = await tx.shipment.findUnique({ where: { id: shipmentId }, include: { customer: true, invoice: true, items: true, preorder: true } });
           if (!shipment || shipment.departureAt || shipment.financeApproved || shipment.status !== 'PENDING_FINANCE' || !shipment.creditSale || !shipment.invoice) throw new Error('BON_NON_ELIGIBLE_DEROGATION');
           await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${shipment.customerId} FOR UPDATE`;
-          const prior = await tx.invoice.findMany({ where: { customerId: shipment.customerId, shipmentId: { not: shipment.id } }, select: { subtotal: true, paidAmount: true } });
+          const prior = await tx.invoice.findMany({ where: { customerId: shipment.customerId, OR: [{ shipmentId: null }, { shipmentId: { not: shipment.id } }] }, select: { subtotal: true, paidAmount: true } });
           const exposure = prior.reduce((total, invoice) => total.plus(invoice.subtotal.minus(invoice.paidAmount)), new Prisma.Decimal(0)).plus(shipment.invoice.subtotal);
           if (!exposure.greaterThan(shipment.customer.creditLimit)) throw new Error('DEROGATION_NON_NECESSAIRE');
           const updated = await tx.shipment.update({ where: { id: shipment.id }, data: { managerApprovedById: userId, managerApprovedAt: new Date(), financeApproved: true, financeApprovedById: null, financeApprovedAt: null, status: 'AUTHORIZED' } });

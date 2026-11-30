@@ -6,7 +6,13 @@ import type { TenantDb } from '@/lib/tenant-db';
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
-  email: z.email().transform((value) => value.trim().toLowerCase())
+  email: z.email().transform((value) => value.trim().toLowerCase()),
+  jobTitle: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value || null))
 });
 
 type RouteContext = { params: Promise<{ id: string }> };

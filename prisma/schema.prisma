@@ -35,7 +35,28 @@ enum Sector {
   AGRICULTURE
   CONSTRUCTION
   SERVICES
+  HEALTH
+  EDUCATION
+  HOSPITALITY
+  REAL_ESTATE
+  TRANSPORT
+  NGO
+  FINANCIAL_SERVICES
+  PUBLIC_SECTOR
   OTHER
+}
+
+enum InvoiceKind {
+  SHIPMENT
+  SERVICE
+}
+
+enum PurchaseStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
 }
 
 enum OrganizationSize {
@@ -96,7 +117,12 @@ model Organization {
   productionLots      ProductionLot[]
   productionTargets   ProductionTarget[]
   qualityChecks       QualityCheck[]
+  purchaseOrders      PurchaseOrder[]
+  recordEntries       RecordEntry[]
+  recordTypes         RecordType[]
+  idempotentRequests  IdempotentRequest[]
   shipments           Shipment[]
+  suppliers           Supplier[]
   stockMovements      StockMovement[]
   supplyRequests      SupplyRequest[]
   tariffs             Tariff[]
@@ -157,6 +183,8 @@ model AppUser {
   temporaryPinAttempts Int @default(0)
   temporaryPinLockedAt DateTime?
   dgSlot      String?
+  /// Intitulé de poste propre à l'entreprise (ex. « Directeur médical », « Chef de chantier »)
+  jobTitle    String?
   /// Administrateur de la plateforme AULIA : crée et gère les entreprises clientes.
   isPlatformAdmin Boolean @default(false)
   active      Boolean  @default(true)
@@ -231,6 +259,8 @@ model Product {
   productionTargets ProductionTarget[]
   depotTransfers DepotTransfer[]
   consignmentFlows ConsignmentFlow[]
+  invoiceLines   InvoiceLine[]
+  purchaseLines  PurchaseOrderLine[]
 
   @@unique([organizationId, name])
   @@index([active, name])
@@ -403,6 +433,7 @@ model Material {
   supplyRequests SupplyRequest[]
   stockMovements StockMovement[]
   inventoryCounts InventoryCount[]
+  purchaseLines  PurchaseOrderLine[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -545,7 +576,9 @@ model Invoice {
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   invoiceNo   String   @unique
-  shipmentId  String   @unique
+  shipmentId  String?  @unique
+  kind        InvoiceKind @default(SHIPMENT)
+  description String?
   customerId  String
   subtotal    Decimal  @db.Decimal(20, 2)
   paidAmount  Decimal  @default(0) @db.Decimal(20, 2)
@@ -554,12 +587,28 @@ model Invoice {
   dueAt       DateTime?
   createdById String
   customer    Customer @relation(fields: [customerId], references: [id])
-  shipment    Shipment @relation(fields: [shipmentId], references: [id])
+  shipment    Shipment? @relation(fields: [shipmentId], references: [id])
+  lines       InvoiceLine[]
   payments    Payment[]
 
   @@index([customerId, dueAt])
 
   @@index([organizationId])
+}
+
+/// Ligne d'une facture de services (ou de vente sans bon de sortie).
+model InvoiceLine {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  productId   String?
+  description String
+  quantity    Decimal  @db.Decimal(20, 3)
+  unitPrice   Decimal  @db.Decimal(20, 2)
+  amount      Decimal  @db.Decimal(20, 2)
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id])
+
+  @@index([invoiceId])
 }
 
 model Payment {
@@ -592,6 +641,10 @@ model Expense {
   category    String
   description String
   supplier    String?
+  supplierId  String?
+  purchaseOrderId String?
+  supplierRef Supplier? @relation(fields: [supplierId], references: [id])
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
   amount      Decimal  @db.Decimal(20, 2)
   currency    Currency @default(CDF)
   invoiceRef  String?
@@ -825,4 +878,118 @@ model OperationalClosure {
   @@index([businessDate, status])
 
   @@index([organizationId])
+}
+
+/// Fournisseur de l'entreprise.
+model Supplier {
+  id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  category       String?
+  phone          String?
+  email          String?
+  address        String?
+  taxId          String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  purchaseOrders PurchaseOrder[]
+  expenses       Expense[]
+
+  @@unique([organizationId, name])
+}
+
+/// Bon de commande fournisseur.
+model PurchaseOrder {
+  id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String   @unique
+  supplierId     String
+  status         PurchaseStatus @default(ORDERED)
+  orderedAt      DateTime @default(now())
+  expectedAt     DateTime?
+  receivedAt     DateTime?
+  total          Decimal  @db.Decimal(20, 2)
+  currency       Currency @default(CDF)
+  note           String?
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  supplier       Supplier @relation(fields: [supplierId], references: [id])
+  lines          PurchaseOrderLine[]
+  expenses       Expense[]
+
+  @@index([organizationId, status, orderedAt])
+}
+
+model PurchaseOrderLine {
+  id          String    @id @default(cuid())
+  orderId     String
+  materialId  String?
+  productId   String?
+  description String
+  quantity    Decimal   @db.Decimal(20, 3)
+  receivedQty Decimal   @default(0) @db.Decimal(20, 3)
+  unitPrice   Decimal   @db.Decimal(20, 2)
+  order       PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  material    Material? @relation(fields: [materialId], references: [id])
+  product     Product?  @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
+
+/// Registre sur mesure défini par l'entreprise (patients, élèves, chambres, contrats…).
+model RecordType {
+  id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  slug           String
+  name           String
+  description    String?
+  icon           String   @default("forms")
+  /// Champs : [{ key, label, type, required, options?, unit?, help? }]
+  fields         Json
+  viewRoles      AppRole[]
+  editRoles      AppRole[]
+  active         Boolean  @default(true)
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  entries        RecordEntry[]
+
+  @@unique([organizationId, slug])
+}
+
+/// Fiche d'un registre sur mesure.
+model RecordEntry {
+  id             String   @id @default(cuid())
+  organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  typeId         String
+  title          String
+  data           Json
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  type           RecordType @relation(fields: [typeId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, typeId, createdAt])
+}
+
+/// Écritures déjà traitées, pour qu'une saisie rejouée après une coupure réseau ne soit pas enregistrée deux fois.
+model IdempotentRequest {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String
+  scope          String
+  status         Int
+  response       Json
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, key])
+  @@index([createdAt])
 }

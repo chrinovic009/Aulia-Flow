@@ -39,7 +39,12 @@ export const ORGANIZATION_MODELS = new Set([
   'TeamShift',
   'AuditLog',
   'AppNotification',
-  'OperationalClosure'
+  'OperationalClosure',
+  'Supplier',
+  'PurchaseOrder',
+  'RecordType',
+  'RecordEntry',
+  'IdempotentRequest'
 ]);
 
 /** Modèles rattachés à un parent cloisonné : on filtre par la relation vers ce parent. */
@@ -48,11 +53,13 @@ export const PARENT_SCOPED_MODELS: Record<string, string> = {
   PreorderItem: 'preorder',
   ProductionConsumption: 'lot',
   Attendance: 'shift',
-  AuthSession: 'user'
+  AuthSession: 'user',
+  InvoiceLine: 'invoice',
+  PurchaseOrderLine: 'order'
 };
 
 /** Modèles portant un montant : sans devise précisée, on applique celle de l'entreprise. */
-export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem']);
+export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder']);
 
 /** Modèles volontairement hors cloisonnement (référentiel de la plateforme). */
 export const GLOBAL_MODELS = new Set(['Organization']);

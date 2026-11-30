@@ -1,5 +1,6 @@
 'use client';
 
+import { submitOrQueue } from '@/lib/offline/client';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -721,20 +722,37 @@ function EntryFormCard({ form, currencySymbol }: { form: EntryForm; currencySymb
         }
         headers['Idempotency-Key'] = paymentKey.current;
       }
-      const endpoint = form.endpoint === '/api/finance/preorders/prepare' ? form.endpoint : form.endpoint;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body)
-      });
-      const responseText = await response.text();
-      let data: { error?: string } = {};
-      try {
-        data = JSON.parse(responseText) as { error?: string };
-      } catch {
-        data = {};
+      const endpoint = form.endpoint;
+      // Saisies terrain et encaissements : gardées sur l'appareil sans réseau, puis rejouées sans doublon.
+      const offlineCapable = endpoint.startsWith('/api/entries/') || endpoint === '/api/finance/payments';
+      let queued = false;
+      if (offlineCapable) {
+        const result = await submitOrQueue({
+          url: endpoint,
+          method: 'POST',
+          body,
+          label: form.title,
+          idempotencyKey: headers['Idempotency-Key'] ?? crypto.randomUUID()
+        });
+        if (result.status === 'queued') queued = true;
+        else if (!result.ok)
+          throw new Error((result.json as { error?: string }).error ?? `L’API a répondu avec l’erreur HTTP ${result.httpStatus}. Consultez les journaux du serveur.`);
+      } else {
+        if (!navigator.onLine) throw new Error('Cette décision demande le réseau : elle s’appuie sur l’état à jour des stocks et des crédits.');
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body)
+        });
+        const responseText = await response.text();
+        let data: { error?: string } = {};
+        try {
+          data = JSON.parse(responseText) as { error?: string };
+        } catch {
+          data = {};
+        }
+        if (!response.ok) throw new Error(data.error ?? `L’API a répondu avec l’erreur HTTP ${response.status}. Consultez les journaux du serveur.`);
       }
-      if (!response.ok) throw new Error(data.error ?? `L’API a répondu avec l’erreur HTTP ${response.status}. Consultez les journaux du serveur.`);
       formElement.reset();
       setSelectedShipmentId('');
       setSelectedCustomerId('');
@@ -748,8 +766,8 @@ function EntryFormCard({ form, currencySymbol }: { form: EntryForm; currencySymb
       if (form.endpoint === '/api/finance/payments') setPaymentReference(makePaymentReference());
       paymentKey.current = null;
       paymentFingerprint.current = null;
-      setMessage('Enregistrement effectué.');
-      router.refresh();
+      setMessage(queued ? 'Pas de réseau : saisie gardée sur cet appareil, elle sera envoyée automatiquement.' : 'Enregistrement effectué.');
+      if (!queued) router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Enregistrement impossible.');
     } finally {

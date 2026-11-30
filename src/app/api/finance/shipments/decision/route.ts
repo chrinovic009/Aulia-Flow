@@ -61,9 +61,9 @@ export async function POST(request: Request) {
 
       if (due.greaterThan(0)) {
         await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${shipment.customerId} FOR UPDATE`;
-        const priorInvoices = await tx.invoice.findMany({ where: { customerId: shipment.customerId, shipmentId: { not: shipment.id } }, select: { id: true, subtotal: true, paidAmount: true, payments: { select: { amount: true } }, shipment: { select: { payments: { select: { amount: true } } } } } });
+        const priorInvoices = await tx.invoice.findMany({ where: { customerId: shipment.customerId, OR: [{ shipmentId: null }, { shipmentId: { not: shipment.id } }] }, select: { id: true, subtotal: true, paidAmount: true, payments: { select: { amount: true } }, shipment: { select: { payments: { select: { amount: true } } } } } });
         const priorExposure = priorInvoices.reduce((sum, invoice) => {
-          const allPayments = [...invoice.payments, ...invoice.shipment.payments];
+          const allPayments = [...invoice.payments, ...(invoice.shipment?.payments ?? [])];
           const paidByRows = allPayments.reduce((amount, payment) => amount.plus(payment.amount), new Prisma.Decimal(0));
           const invoicePaid = Prisma.Decimal.max(invoice.paidAmount, paidByRows);
           return sum.plus(Prisma.Decimal.max(new Prisma.Decimal(0), invoice.subtotal.minus(invoicePaid)));

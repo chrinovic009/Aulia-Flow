@@ -20,7 +20,9 @@ export const MODULE_KEYS = [
   'logistics',
   'consignment',
   'marketing',
-  'teams'
+  'teams',
+  'purchasing',
+  'registers'
 ] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
@@ -44,8 +46,7 @@ export const MODULES: Record<ModuleKey, { label: string; description: string; re
   },
   sales: {
     label: 'Ventes & clients',
-    description: 'Clients, tarifs, commandes et bons de sortie.',
-    requires: ['inventory']
+    description: 'Clients, tarifs et commandes ; avec les stocks, bons de sortie et livraisons.'
   },
   finance: {
     label: 'Finance & trésorerie',
@@ -59,7 +60,7 @@ export const MODULES: Record<ModuleKey, { label: string; description: string; re
   consignment: {
     label: 'Emballages consignés',
     description: 'Contenants réutilisables en circulation chez les clients (bonbonnes, fûts, casiers, bouteilles de gaz…).',
-    requires: ['sales']
+    requires: ['sales', 'inventory']
   },
   marketing: {
     label: 'Marketing & zones',
@@ -69,6 +70,14 @@ export const MODULES: Record<ModuleKey, { label: string; description: string; re
   teams: {
     label: 'Équipes & présences',
     description: 'Postes, équipes et pointage.'
+  },
+  purchasing: {
+    label: 'Fournisseurs & achats',
+    description: 'Fournisseurs, bons de commande, réceptions et paiements fournisseurs.'
+  },
+  registers: {
+    label: 'Registres sur mesure',
+    description: 'Vos propres fiches et champs : patients, élèves, chambres, biens, contrats, dossiers… pour toute activité.'
   }
 };
 
@@ -80,6 +89,14 @@ export const SECTOR_KEYS = [
   'AGRICULTURE',
   'CONSTRUCTION',
   'SERVICES',
+  'HEALTH',
+  'EDUCATION',
+  'HOSPITALITY',
+  'REAL_ESTATE',
+  'TRANSPORT',
+  'NGO',
+  'FINANCIAL_SERVICES',
+  'PUBLIC_SECTOR',
   'OTHER'
 ] as const;
 export type SectorKey = (typeof SECTOR_KEYS)[number];
@@ -187,7 +204,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   MANUFACTURING: {
     label: 'Industrie & transformation',
     description: 'Usines, eau et boissons, agro-alimentaire, plasturgie, cimenterie…',
-    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'marketing', 'teams'],
+    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'marketing', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'usine',
       operations: 'Production',
@@ -205,7 +222,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   MINING: {
     label: 'Mines & carrières',
     description: 'Extraction, traitement, concentrés, carrières et sous-traitance minière.',
-    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'teams'],
+    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'mine',
       operations: 'Extraction',
@@ -225,7 +242,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   TRADE: {
     label: 'Commerce de détail',
     description: 'Boutiques, supermarchés, quincailleries, pharmacies, points de vente.',
-    modules: ['inventory', 'sales', 'finance', 'marketing', 'teams'],
+    modules: ['inventory', 'sales', 'finance', 'marketing', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'magasin',
       depot: 'Magasin',
@@ -237,7 +254,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   DISTRIBUTION: {
     label: 'Distribution & négoce',
     description: 'Grossistes, importateurs, dépôts de boissons, réseaux de distribution.',
-    modules: ['inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams'],
+    modules: ['inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'entrepôt',
       depot: 'Entrepôt',
@@ -247,7 +264,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   AGRICULTURE: {
     label: 'Agriculture & élevage',
     description: 'Exploitations agricoles, élevages, coopératives, transformation primaire.',
-    modules: ['production', 'quality', 'inventory', 'sales', 'finance', 'logistics', 'teams'],
+    modules: ['production', 'quality', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'exploitation',
       operations: 'Récoltes',
@@ -266,7 +283,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   CONSTRUCTION: {
     label: 'BTP & construction',
     description: 'Chantiers, préfabrication, location d’engins.',
-    modules: ['production', 'maintenance', 'inventory', 'finance', 'logistics', 'teams'],
+    modules: ['production', 'maintenance', 'inventory', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       site: 'chantier',
       operations: 'Chantiers',
@@ -285,7 +302,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   SERVICES: {
     label: 'Services',
     description: 'Prestataires, cabinets, transport, hôtellerie, maintenance, sécurité.',
-    modules: ['sales', 'finance', 'teams'],
+    modules: ['sales', 'finance', 'teams', 'purchasing', 'registers'],
     vocabulary: {
       product: 'Prestation',
       products: 'Prestations',
@@ -294,10 +311,130 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
       materials: 'Fournitures'
     }
   },
+  HEALTH: {
+    label: 'Santé',
+    description: 'Hôpitaux, cliniques, centres de santé, pharmacies, laboratoires.',
+    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers'],
+    vocabulary: {
+      site: 'établissement',
+      customer: 'Patient',
+      customers: 'Patients',
+      product: 'Acte ou produit',
+      products: 'Actes & produits',
+      finishedGoods: 'Pharmacie & consommables',
+      material: 'Consommable médical',
+      materials: 'Consommables médicaux',
+      depot: 'Pharmacie',
+      salesTeam: 'Accueil & facturation',
+      operationsTeam: 'Soins'
+    }
+  },
+  EDUCATION: {
+    label: 'Éducation & formation',
+    description: 'Écoles, universités, centres de formation.',
+    modules: ['sales', 'finance', 'purchasing', 'teams', 'registers'],
+    vocabulary: {
+      site: 'établissement',
+      customer: 'Élève',
+      customers: 'Élèves',
+      product: 'Frais',
+      products: 'Frais & formations',
+      finishedGoods: 'Catalogue des frais',
+      material: 'Fourniture',
+      materials: 'Fournitures scolaires',
+      salesTeam: 'Scolarité'
+    }
+  },
+  HOSPITALITY: {
+    label: 'Hôtellerie & restauration',
+    description: 'Hôtels, restaurants, traiteurs, lieux d’événements.',
+    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers'],
+    vocabulary: {
+      site: 'établissement',
+      customer: 'Client',
+      product: 'Prestation',
+      products: 'Chambres, plats & prestations',
+      finishedGoods: 'Stock (bar, cuisine, économat)',
+      material: 'Denrée',
+      materials: 'Denrées & fournitures',
+      depot: 'Économat',
+      salesTeam: 'Réception'
+    }
+  },
+  REAL_ESTATE: {
+    label: 'Immobilier',
+    description: 'Agences, gestion locative, promoteurs.',
+    modules: ['sales', 'finance', 'purchasing', 'registers'],
+    vocabulary: {
+      customer: 'Locataire ou acquéreur',
+      customers: 'Locataires & acquéreurs',
+      product: 'Bien',
+      products: 'Biens & loyers',
+      finishedGoods: 'Biens disponibles',
+      salesTeam: 'Gestion locative'
+    }
+  },
+  TRANSPORT: {
+    label: 'Transport & logistique',
+    description: 'Transporteurs, messagerie, transitaires, agences de voyage.',
+    modules: ['sales', 'finance', 'maintenance', 'logistics', 'inventory', 'purchasing', 'teams', 'registers'],
+    vocabulary: {
+      site: 'agence',
+      product: 'Trajet ou service',
+      products: 'Trajets & services',
+      line: 'Véhicule',
+      finishedGoods: 'Pièces & carburant',
+      material: 'Pièce ou carburant',
+      materials: 'Pièces & carburant',
+      depot: 'Garage'
+    }
+  },
+  NGO: {
+    label: 'ONG & associations',
+    description: 'Associations, fondations, églises, projets de développement.',
+    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers'],
+    vocabulary: {
+      site: 'organisation',
+      customer: 'Bénéficiaire ou donateur',
+      customers: 'Bénéficiaires & donateurs',
+      product: 'Article',
+      products: 'Articles distribués',
+      finishedGoods: 'Stock à distribuer',
+      material: 'Fourniture',
+      materials: 'Fournitures'
+    }
+  },
+  FINANCIAL_SERVICES: {
+    label: 'Services financiers',
+    description: 'Microfinance, coopératives d’épargne, assurances, bureaux de change.',
+    modules: ['sales', 'finance', 'teams', 'registers'],
+    vocabulary: {
+      site: 'agence',
+      customer: 'Membre ou client',
+      customers: 'Membres & clients',
+      product: 'Produit financier',
+      products: 'Produits financiers',
+      salesTeam: 'Clientèle'
+    }
+  },
+  PUBLIC_SECTOR: {
+    label: 'Administration & secteur public',
+    description: 'Services publics, mairies, régies, entreprises publiques.',
+    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers'],
+    vocabulary: {
+      site: 'service',
+      customer: 'Usager',
+      customers: 'Usagers',
+      product: 'Service',
+      products: 'Services & redevances',
+      material: 'Fourniture',
+      materials: 'Fournitures'
+    }
+  },
   OTHER: {
     label: 'Autre activité',
     description: 'Configuration libre : activez seulement les modules utiles.',
-    modules: ['inventory', 'sales', 'finance', 'teams'],
+    modules: ['inventory', 'sales', 'finance', 'teams', 'registers'],
     vocabulary: {}
   }
 };

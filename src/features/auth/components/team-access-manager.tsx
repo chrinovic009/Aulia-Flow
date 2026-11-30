@@ -10,6 +10,7 @@ interface TeamUser {
   username: string;
   email: string;
   fullName: string;
+  jobTitle?: string | null;
   role: AppRole;
   active: boolean;
   mustChangePassword: boolean;
@@ -56,6 +57,7 @@ export function TeamAccessManager({ appRole, roles }: { appRole: 'DG' | 'MANAGER
           username: form.get('username'),
           email: form.get('email'),
           fullName: form.get('fullName'),
+          jobTitle: form.get('jobTitle') || undefined,
           role: form.get('role')
         })
       });
@@ -140,6 +142,15 @@ export function TeamAccessManager({ appRole, roles }: { appRole: 'DG' | 'MANAGER
               required
               minLength={2}
               maxLength={120}
+              className='bg-background h-10 rounded-md border px-3'
+            />
+          </label>
+          <label className='grid gap-2 text-sm'>
+            Intitulé du poste
+            <input
+              name='jobTitle'
+              maxLength={80}
+              placeholder='Infirmière, Enseignant, Caissier…'
               className='bg-background h-10 rounded-md border px-3'
             />
           </label>
@@ -234,7 +245,16 @@ export function TeamAccessManager({ appRole, roles }: { appRole: 'DG' | 'MANAGER
                     <td className='p-3'>{user.fullName}</td>
                     <td className='p-3'>{user.username}</td>
                     <td className='p-3'>{user.email}</td>
-                    <td className='p-3'>{user.role}</td>
+                    <td className='p-3'>
+                      {user.jobTitle ? (
+                        <>
+                          {user.jobTitle}
+                          <span className='text-muted-foreground block text-xs'>{user.role}</span>
+                        </>
+                      ) : (
+                        user.role
+                      )}
+                    </td>
                     <td className='p-3'>
                       {user.mustChangePassword
                         ? 'PIN à utiliser'

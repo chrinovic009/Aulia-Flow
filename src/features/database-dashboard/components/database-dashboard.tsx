@@ -1670,7 +1670,7 @@ export async function DatabaseRoleDashboard({
       };
     }),
     invoices: invoices.flatMap((item) => {
-      const payments = new Map([...item.payments, ...item.shipment.payments].map((payment) => [payment.id, payment]));
+      const payments = new Map([...item.payments, ...(item.shipment?.payments ?? [])].map((payment) => [payment.id, payment]));
       const amountRecorded = [...payments.values()].reduce((total, payment) => total + payment.amount.toNumber(), 0);
       const effectivePaid = Math.max(item.paidAmount.toNumber(), amountRecorded);
       const due = Math.max(0, item.subtotal.toNumber() - effectivePaid);

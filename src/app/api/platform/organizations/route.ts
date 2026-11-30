@@ -1,9 +1,11 @@
+import { Prisma } from '@prisma/client';
+import { starterTemplates } from '@/lib/registers/templates';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { rootDb } from '@/lib/db';
 import { authorizePlatformApi } from '@/lib/auth/app-access';
 import { newTemporaryPin, pinHash } from '@/lib/auth/pin';
-import { normalizeModules } from '@/lib/organization/catalog';
+import { normalizeModules, type SectorKey } from '@/lib/organization/catalog';
 import { cleanVocabulary, organizationSettingsSchema } from '@/lib/organization/settings-schema';
 import { uniqueOrganizationSlug } from '@/lib/organization/slug';
 
@@ -69,6 +71,22 @@ export async function POST(request: Request) {
           mustChangePassword: true
         }
       });
+      // Registres de départ adaptés au secteur (modifiables ensuite par le DG).
+      const starters = organization.modules.includes('registers') ? starterTemplates(organization.sector as SectorKey) : [];
+      if (starters.length)
+        await tx.recordType.createMany({
+          data: starters.map((template) => ({
+            organizationId: organization.id,
+            slug: template.key,
+            name: template.name,
+            description: template.description,
+            icon: template.icon,
+            fields: template.fields as Prisma.InputJsonValue,
+            viewRoles: [],
+            editRoles: [],
+            createdById: director.id
+          }))
+        });
       await tx.auditLog.create({
         data: {
           organizationId: organization.id,

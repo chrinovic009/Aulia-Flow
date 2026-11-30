@@ -6,8 +6,9 @@ import SearchInput from '../search-input';
 import { ThemeSelector } from '../themes/theme-selector';
 import { ThemeModeToggle } from '../themes/theme-mode-toggle';
 import { NotificationCenter } from '@/features/notifications/components/notification-center';
+import { OfflineSync } from '@/features/offline/components/offline-sync';
 
-export default function Header() {
+export default function Header({ userId }: { userId?: string }) {
   return (
     <header className='bg-background/70 supports-[backdrop-filter]:bg-background/55 sticky top-0 z-20 flex h-14 min-w-0 shrink-0 items-center justify-between gap-1 border-b border-border/60 backdrop-blur-xl sm:h-16 md:h-14'>
       <span aria-hidden className='pointer-events-none absolute inset-x-0 -bottom-px h-px bg-gradient-to-r from-transparent via-[color:var(--gold)]/50 to-transparent' />
@@ -18,6 +19,7 @@ export default function Header() {
       </div>
 
       <div className='flex shrink-0 items-center gap-1 px-2 sm:gap-2 sm:px-4'>
+        {userId ? <OfflineSync userId={userId} /> : null}
         <SearchInput />
         <ThemeModeToggle />
         <ThemeSelector />

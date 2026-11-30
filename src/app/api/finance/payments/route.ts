@@ -72,18 +72,24 @@ export async function POST(request: Request) {
       await tx.$queryRaw`SELECT "id" FROM "Invoice" WHERE "id" = ${invoice.id} FOR UPDATE`;
       invoice = await tx.invoice.findFirst({ where: { id: invoice.id, customerId: customer.id } });
       if (!invoice || (input.shipmentId && invoice.shipmentId !== input.shipmentId)) throw new Error('FACTURE_INVALIDE');
-      await tx.$queryRaw`SELECT "id" FROM "Shipment" WHERE "id" = ${invoice.shipmentId} FOR UPDATE`;
-      shipment = await tx.shipment.findFirst({ where: { id: invoice.shipmentId, customerId: customer.id }, include: { preorder: true } });
-      if (!shipment) throw new Error('BON_INVALIDE');
-      const recordedPayments = await tx.payment.findMany({ where: { OR: [{ invoiceId: invoice.id }, { shipmentId: shipment.id }] }, select: { amount: true } });
+      // Une facture de services n'a pas de bon de sortie : on ne verrouille que la facture.
+      if (invoice.shipmentId) {
+        await tx.$queryRaw`SELECT "id" FROM "Shipment" WHERE "id" = ${invoice.shipmentId} FOR UPDATE`;
+        shipment = await tx.shipment.findFirst({ where: { id: invoice.shipmentId, customerId: customer.id }, include: { preorder: true } });
+        if (!shipment) throw new Error('BON_INVALIDE');
+      } else shipment = null;
+      const recordedPayments = await tx.payment.findMany({
+        where: shipment ? { OR: [{ invoiceId: invoice.id }, { shipmentId: shipment.id }] } : { invoiceId: invoice.id },
+        select: { amount: true }
+      });
       if (recordedPayments.some((payment) => payment.amount.equals(amount)) && !input.confirmRepeatedAmount) throw new Error('MONTANT_DEJA_ENREGISTRE');
       const effectivePaid = Prisma.Decimal.max(invoice.paidAmount, recordedPayments.reduce((total, payment) => total.plus(payment.amount), new Prisma.Decimal(0)));
       if (effectivePaid.plus(amount).greaterThan(invoice.subtotal)) throw new Error('FACTURE_INVALIDE');
       const paidAfterPayment = effectivePaid.plus(amount);
       await tx.invoice.update({ where: { id: invoice.id }, data: { paidAmount: paidAfterPayment } });
       const reference = input.reference?.trim() || paymentReference();
-      const created = await tx.payment.create({ data: { requestKey, customerId: customer.id, invoiceId: invoice.id, shipmentId: shipment.id, amount: input.amount, mode: input.mode, reference, receivedById: access.user.id } });
-      await tx.auditLog.create({ data: { actorId: access.user.id, action: 'RECEIVE_PAYMENT', entity: 'Payment', entityId: created.id, afterData: { amount: input.amount, currency: 'CDF', mode: input.mode } } });
+      const created = await tx.payment.create({ data: { requestKey, customerId: customer.id, invoiceId: invoice.id, shipmentId: shipment?.id ?? null, amount: input.amount, mode: input.mode, reference, receivedById: access.user.id } });
+      await tx.auditLog.create({ data: { actorId: access.user.id, action: 'RECEIVE_PAYMENT', entity: 'Payment', entityId: created.id, afterData: { amount: input.amount, currency: invoice.currency, mode: input.mode, invoiceNo: invoice.invoiceNo } } });
       return { payment: created, replay: false };
     }));
     return NextResponse.json(result.payment, { status: result.replay ? 200 : 201 });

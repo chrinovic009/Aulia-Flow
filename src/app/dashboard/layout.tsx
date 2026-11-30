@@ -9,6 +9,7 @@ import { cookies, headers } from 'next/headers';
 import { requirePathAccess } from '@/lib/auth/app-access';
 import { buildNavGroups, notificationsPathForRole, profilePathForRole, type WorkspaceRole } from '@/config/workspaces';
 import { roleLabel, SECTORS } from '@/lib/organization/catalog';
+import { canViewRegister } from '@/lib/registers/access';
 
 export const metadata: Metadata = {
   title: 'Aulia Flow · Intelligence organisationnelle',
@@ -21,9 +22,15 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const requestHeaders = await headers();
-  const { user: authenticated, organization } = await requirePathAccess(requestHeaders.get('x-aulia-pathname') ?? '/dashboard');
+  const { user: authenticated, organization, db } = await requirePathAccess(requestHeaders.get('x-aulia-pathname') ?? '/dashboard');
   const role = authenticated.role as WorkspaceRole;
-  const navGroups = buildNavGroups(role, organization, { isPlatformAdmin: authenticated.isPlatformAdmin });
+  const registers =
+    role !== 'AULIA' && organization.modules.includes('registers')
+      ? (await db.recordType.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { slug: true, name: true, icon: true, viewRoles: true, editRoles: true } })).filter(
+          (register) => canViewRegister(role, register)
+        )
+      : [];
+  const navGroups = buildNavGroups(role, organization, { isPlatformAdmin: authenticated.isPlatformAdmin, registers });
   const user = { fullName: authenticated.fullName, email: authenticated.email, role: authenticated.role };
   const workspace = {
     organizationName: organization.name,
@@ -45,7 +52,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </a>
         <AppSidebar user={user} navGroups={navGroups} workspace={workspace} />
         <SidebarInset id='main-content' tabIndex={-1} className='scroll-mt-16'>
-          <Header />
+          <Header userId={authenticated.id} />
           <InfobarProvider defaultOpen={false}>
             {children}
             <InfoSidebar side='right' />

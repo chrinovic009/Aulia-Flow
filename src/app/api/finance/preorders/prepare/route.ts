@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       const shipment = await tx.shipment.create({ data: { slipCode: `BS-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, customerId: preorder.customerId, status: 'PENDING_FINANCE', creditSale: preorder.creditSale, createdById: access.user.id, items: { create: pricedItems.map((item) => ({ ...item, currency: access.organization.currency })) } } });
       const invoice = await tx.invoice.create({ data: { invoiceNo: `FAC-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`, shipmentId: shipment.id, customerId: preorder.customerId, subtotal, dueAt: preorder.creditSale ? new Date(now.getTime() + 30 * 86400000) : null, createdById: access.user.id, currency: access.organization.currency } });
       await tx.preorder.update({ where: { id }, data: { shipmentId: shipment.id } });
-      const previous = await tx.invoice.aggregate({ where: { customerId: preorder.customerId, shipmentId: { not: shipment.id } }, _sum: { subtotal: true, paidAmount: true } });
+      const previous = await tx.invoice.aggregate({ where: { customerId: preorder.customerId, OR: [{ shipmentId: null }, { shipmentId: { not: shipment.id } }] }, _sum: { subtotal: true, paidAmount: true } });
       const currentOutstanding = (previous._sum.subtotal ?? new Prisma.Decimal(0)).minus(previous._sum.paidAmount ?? new Prisma.Decimal(0));
       const overLimit = preorder.creditSale && currentOutstanding.plus(subtotal).greaterThan(preorder.customer.creditLimit);
       if (overLimit) {

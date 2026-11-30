@@ -15,7 +15,9 @@ const bodySchema = z.object({
     .regex(/^[a-z0-9._-]+$/),
   email: z.email().transform((v) => v.trim().toLowerCase()),
   fullName: z.string().trim().min(2).max(120),
-  role: z.enum(['MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT'])
+  role: z.enum(['MANAGER', 'FINANCE', 'LOGISTICS', 'PRODUCTION', 'MARKETING', 'DEPOT']),
+  // Intitulé réel du poste dans l'entreprise (Infirmière, Enseignant, Réceptionniste…).
+  jobTitle: z.string().trim().max(80).optional()
 });
 
 export async function GET() {
@@ -32,6 +34,7 @@ export async function GET() {
       username: true,
       email: true,
       fullName: true,
+      jobTitle: true,
       role: true,
       active: true,
       mustChangePassword: true,
@@ -52,7 +55,7 @@ export async function POST(request: Request) {
       { error: 'Identifiant, nom, e-mail ou rôle invalide.' },
       { status: 400 }
     );
-  const { username, email, fullName, role } = parsed.data;
+  const { username, email, fullName, role, jobTitle } = parsed.data;
   if (
     (access.user.role === 'DG' && role !== 'MANAGER') ||
     (access.user.role === 'MANAGER' && role === 'MANAGER')
@@ -85,6 +88,7 @@ export async function POST(request: Request) {
           username,
           email,
           fullName,
+          jobTitle: jobTitle || null,
           role,
           active: true,
           passwordHash: null,
