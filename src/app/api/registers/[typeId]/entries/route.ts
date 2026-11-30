@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { authorizeApi } from '@/lib/auth/app-access';
+import { authorizeApi, canDo } from '@/lib/auth/app-access';
 import { canEditRegister, canViewRegister, readFields, TENANT_ROLES } from '@/lib/registers/access';
 import { entryTitle, toCsv, validateEntry } from '@/lib/registers/fields';
 
@@ -41,7 +41,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const loaded = await loadType((await params).typeId);
   if ('response' in loaded) return loaded.response;
   const { access, type } = loaded;
-  if (!canEditRegister(access.user.role, type)) return NextResponse.json({ error: 'Vous ne pouvez que consulter ce registre.' }, { status: 403 });
+  if (!canEditRegister(access.user.role, type) || !canDo(access, 'registers.edit')) return NextResponse.json({ error: 'Vous ne pouvez que consulter ce registre.' }, { status: 403 });
   const body = (await request.json().catch(() => null)) as { data?: Record<string, unknown>; clientId?: string } | null;
   if (!body?.data || typeof body.data !== 'object') return NextResponse.json({ error: 'Fiche vide.' }, { status: 400 });
   const fields = readFields(type.fields);

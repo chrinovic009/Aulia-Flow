@@ -8,7 +8,7 @@ import { transferSchema } from '@/lib/sites/schemas';
  * l'arrivée, au même coût. Réservé aux utilisateurs qui voient toute l'entreprise.
  */
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'MANAGER', 'LOGISTICS'], { anyModule: ['inventory'] });
+  const access = await authorizeApi(['DG', 'MANAGER', 'LOGISTICS'], { action: 'stock.transfer', anyModule: ['inventory'] });
   if ('response' in access) return access.response;
   if (access.siteId) return NextResponse.json({ error: 'Seule une personne qui voit tous les sites peut transférer du stock.' }, { status: 403 });
   const parsed = transferSchema.safeParse(await request.json().catch(() => null));

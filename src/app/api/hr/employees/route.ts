@@ -10,7 +10,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'MANAGER'], { anyModule: ['hr'] });
+  const access = await authorizeApi(['DG', 'MANAGER'], { action: 'hr.employees', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const parsed = employeeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Fiche employé invalide.' }, { status: 400 });

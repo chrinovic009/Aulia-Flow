@@ -5,7 +5,7 @@ import { employeeData, employeeSchema } from '@/lib/payroll/schemas';
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG', 'MANAGER'], { anyModule: ['hr'] });
+  const access = await authorizeApi(['DG', 'MANAGER'], { action: 'hr.employees', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const { id } = await params;
   const parsed = employeeSchema.partial().safeParse(await request.json().catch(() => null));

@@ -44,6 +44,7 @@ type Run = {
   totalEmployer: number;
   payslips: { id: string; employee: string; matricule: string; gross: number; cnss: number; ipr: number; net: number; employer: number }[];
 };
+type Advance = { id: string; employee: string; amount: number; paidAt: string; deductPeriod: string; status: 'PENDING' | 'DEDUCTED' | 'CANCELLED'; reason: string };
 type TimeStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE' | 'HOLIDAY';
 
 const TAB_LABELS: Record<HrTab, string> = { employees: 'Personnel', time: 'Présences', leaves: 'Congés', payroll: 'Paie', settings: 'Paramètres de paie' };
@@ -88,7 +89,8 @@ export function HrBoard({
   time,
   leaves,
   runs,
-  settings
+  settings,
+  advances
 }: {
   tabs: HrTab[];
   role: string;
@@ -96,10 +98,11 @@ export function HrBoard({
   date: string;
   sites: { id: string; name: string }[];
   employees: Employee[];
-  time: Record<string, { status: TimeStatus; hours: number | null }>;
+  time: Record<string, { status: TimeStatus; hours: number | null; overtime: number }>;
   leaves: Leave[];
   runs: Run[];
   settings: PayrollSettings;
+  advances: Advance[];
 }) {
   const router = useRouter();
   const money = (n: number) => formatMoney(n, currency);
@@ -107,6 +110,8 @@ export function HrBoard({
   const [draft, setDraft] = useState<ReturnType<typeof blankEmployee> | null>(null);
   const [day, setDay] = useState(date);
   const [marks, setMarks] = useState<Record<string, TimeStatus>>(() => Object.fromEntries(employees.filter((e) => e.active).map((e) => [e.id, time[e.id]?.status ?? 'PRESENT'])));
+  const [overtime, setOvertime] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(time).filter(([, t]) => t.overtime > 0).map(([id, t]) => [id, String(t.overtime)])));
+  const [advance, setAdvance] = useState({ employeeId: '', amount: '', deductPeriod: new Date().toISOString().slice(0, 7), reason: '' });
   const [leave, setLeave] = useState({ employeeId: '', kind: 'Congé annuel', startDate: '', endDate: '', reason: '' });
   const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [params, setParams] = useState(settings);
@@ -231,6 +236,18 @@ export function HrBoard({
                         {TIME[status]}
                       </button>
                     ))}
+                    <Input
+                      type='number'
+                      inputMode='decimal'
+                      min='0'
+                      max='16'
+                      step='0.5'
+                      placeholder='H. sup.'
+                      aria-label={`Heures supplémentaires de ${e.fullName}`}
+                      className='h-7 w-20 text-xs'
+                      value={overtime[e.id] ?? ''}
+                      onChange={(ev) => setOvertime({ ...overtime, [e.id]: ev.target.value })}
+                    />
                   </div>
                 </div>
               ))}
@@ -245,7 +262,7 @@ export function HrBoard({
                     method: 'POST',
                     label: `Pointage du ${day}`,
                     idempotencyKey: crypto.randomUUID(),
-                    body: { date: day, records: active.map((e) => ({ employeeId: e.id, status: marks[e.id] ?? 'PRESENT' })) }
+                    body: { date: day, records: active.map((e) => ({ employeeId: e.id, status: marks[e.id] ?? 'PRESENT', ...(Number(overtime[e.id]) > 0 ? { overtimeHours: Number(overtime[e.id]) } : {}) })) }
                   });
                   if (result.status === 'sent' && !result.ok) throw new Error((result.json as { error?: string }).error ?? 'Pointage refusé.');
                 }, 'Pointage enregistré.')
@@ -339,7 +356,61 @@ export function HrBoard({
               <Button disabled={busy} onClick={() => run(() => send('/api/hr/payroll', 'POST', { period }), `Paie ${period} calculée.`)}>
                 Calculer la paie
               </Button>
-              <p className='text-muted-foreground text-xs'>Les absences du pointage sont retenues automatiquement. Recalculez tant que la paie est en brouillon.</p>
+              <p className='text-muted-foreground text-xs'>Absences, heures supplémentaires et avances du mois sont pris en compte automatiquement. Recalculez tant que la paie est en brouillon.</p>
+            </CardContent>
+          </Card>
+          <Card className='af-rise'>
+            <CardHeader>
+              <CardTitle className='text-base'>Avances sur salaire</CardTitle>
+              <CardDescription>Versées aujourd’hui en caisse, retenues sur la paie du mois choisi.</CardDescription>
+            </CardHeader>
+            <CardContent className='space-y-3'>
+              <div className='grid gap-2 sm:grid-cols-[1fr_9rem_10rem_1fr_auto]'>
+                <select className={selectClass} value={advance.employeeId} onChange={(e) => setAdvance({ ...advance, employeeId: e.target.value })} aria-label='Employé'>
+                  <option value=''>Employé…</option>
+                  {active.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.fullName}
+                    </option>
+                  ))}
+                </select>
+                <Input type='number' inputMode='decimal' min='0' step='any' placeholder='Montant' value={advance.amount} onChange={(e) => setAdvance({ ...advance, amount: e.target.value })} />
+                <Input type='month' value={advance.deductPeriod} onChange={(e) => setAdvance({ ...advance, deductPeriod: e.target.value })} aria-label='Mois de retenue' />
+                <Input placeholder='Motif' value={advance.reason} onChange={(e) => setAdvance({ ...advance, reason: e.target.value })} />
+                <Button
+                  disabled={busy || !advance.employeeId || !(Number(advance.amount) > 0)}
+                  onClick={async () => {
+                    if (await run(() => send('/api/hr/advances', 'POST', { ...advance, amount: Number(advance.amount) }), 'Avance enregistrée.'))
+                      setAdvance({ ...advance, employeeId: '', amount: '', reason: '' });
+                  }}
+                >
+                  Verser
+                </Button>
+              </div>
+              {advances.length ? (
+                <div className='divide-y rounded-lg border text-sm'>
+                  {advances.map((a) => (
+                    <div key={a.id} className='flex flex-wrap items-center justify-between gap-2 px-3 py-1.5'>
+                      <span>
+                        {a.employee} · {money(a.amount)}
+                        <span className='text-muted-foreground'> · retenue {a.deductPeriod}{a.reason ? ` · ${a.reason}` : ''}</span>
+                      </span>
+                      {a.status === 'PENDING' ? (
+                        <button
+                          type='button'
+                          className='text-destructive text-xs underline'
+                          disabled={busy}
+                          onClick={() => window.confirm('Annuler cette avance ?') && run(() => fetch(`/api/hr/advances/${a.id}`, { method: 'DELETE' }).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Annulation refusée.'); }), 'Avance annulée.')}
+                        >
+                          Annuler
+                        </button>
+                      ) : (
+                        <span className='text-xs text-emerald-600'>Retenue</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
           <Feedback />
@@ -386,6 +457,22 @@ export function HrBoard({
                       </tbody>
                     </table>
                   </div>
+                  {r.status !== 'DRAFT' ? (
+                    <div className='flex flex-wrap gap-3 text-sm'>
+                      <span className='text-muted-foreground'>Déclarations :</span>
+                      {(
+                        [
+                          ['cnss', 'CNSS'],
+                          ['ipr', 'IPR'],
+                          ['inpp', 'INPP / ONEM']
+                        ] as const
+                      ).map(([kind, label]) => (
+                        <a key={kind} className='text-primary underline' href={`/print/declaration/${r.id}?kind=${kind}`} target='_blank' rel='noopener'>
+                          {label}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className='flex flex-wrap gap-2'>
                     {r.status === 'DRAFT' ? (
                       <Button disabled={busy} onClick={() => run(() => send(`/api/hr/payroll/${r.id}`, 'PATCH', { action: 'validate' }), 'Paie validée et comptabilisée.')}>
@@ -429,7 +516,9 @@ export function HrBoard({
                   ['iprDependentReduction', 'Réduction IPR par personne à charge (%)'],
                   ['iprMaxDependents', 'Personnes à charge retenues (max.)'],
                   ['cdfPerUnit', 'Francs congolais pour 1 unité de la devise de paie'],
-                  ['workingDays', 'Jours ouvrables par mois']
+                  ['workingDays', 'Jours ouvrables par mois'],
+                  ['monthlyHours', 'Heures normales par mois'],
+                  ['overtimeRate', 'Majoration des heures supplémentaires (%)']
                 ] as const
               ).map(([key, label]) => (
                 <div key={key} className='space-y-1.5'>

@@ -8,10 +8,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { CURRENCIES, formatMoney, type CurrencyKey } from '@/lib/organization/catalog';
 import { submitOrQueue } from '@/lib/offline/client';
+import { PosDayPanel } from './pos-day-panel';
 
 type Product = { id: string; name: string; format: string; price: number };
 type CartLine = { key: string; productId?: string; description: string; quantity: number; unitPrice: number };
-type Ticket = { id: string; no: string; total: number; at: string };
+type Ticket = { id: string; no: string; total: number; at: string; siteId: string | null; refunded: boolean; isRefund: boolean };
 
 const MODES = [
   ['CASH', 'Espèces'],
@@ -31,6 +32,8 @@ export function PosTerminal({
   sites,
   vat,
   tickets,
+  canRefund,
+  canClose,
   sitePrices = {},
   rates = []
 }: {
@@ -43,6 +46,8 @@ export function PosTerminal({
   sites: { id: string; name: string }[];
   vat: number;
   tickets: Ticket[];
+  canRefund: boolean;
+  canClose: boolean;
 }) {
   const router = useRouter();
   const money = (n: number) => formatMoney(n, currency);
@@ -254,19 +259,7 @@ export function PosTerminal({
             ) : null}
           </CardContent>
         </Card>
-        {tickets.length ? (
-          <Card>
-            <CardContent className='space-y-1 py-3 text-sm'>
-              <div className='mb-1 font-medium'>Ventes du jour · {money(tickets.reduce((s, t) => s + t.total, 0))}</div>
-              {tickets.slice(0, 8).map((t) => (
-                <a key={t.id} href={`/print/receipt/${t.id}`} target='_blank' rel='noopener' className='hover:bg-muted flex justify-between rounded px-1 py-0.5'>
-                  <span className='text-muted-foreground'>{new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' }).format(new Date(t.at))} · {t.no}</span>
-                  <span className='tabular-nums'>{money(t.total)}</span>
-                </a>
-              ))}
-            </CardContent>
-          </Card>
-        ) : null}
+        <PosDayPanel currency={currency} tickets={tickets} siteId={fixedSite ?? siteId} canRefund={canRefund} canClose={canClose} />
       </div>
     </div>
   );

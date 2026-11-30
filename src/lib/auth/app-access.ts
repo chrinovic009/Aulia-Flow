@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { apiAllowedForPages } from '@/config/api-permissions';
+import { actionAllowed, type ActionKey } from '@/config/actions';
 import { notFound, redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { rootDb, withDatabaseReadRetry } from '@/lib/db';
@@ -68,18 +69,27 @@ export type TenantContext = {
    * Droits effectifs : rôles d'accès aux API et, pour un rôle personnalisé, la liste
    * exacte des pages autorisées (null = toutes les pages du rôle).
    */
-  grants: { roles: AppRole[]; pages: string[] | null };
+  grants: { roles: AppRole[]; pages: string[] | null; actions: string[] | null };
   /** Site de rattachement (null = toute l'entreprise). */
   siteId: string | null;
 };
 
 /** Droits effectifs d'un utilisateur (rôle de base ou rôle personnalisé). */
-export function grantsFor(user: { role: string; customRole?: { pages: string[] } | null }): TenantContext['grants'] {
+export function grantsFor(user: { role: string; customRole?: { pages: string[]; restrictActions?: boolean; actions?: string[] } | null }): TenantContext['grants'] {
   // Le DG et les comptes AULIA gardent toujours leur rôle complet.
   if (user.customRole && user.role !== 'DG' && user.role !== 'AULIA') {
-    return { roles: rolesForPages(user.customRole.pages) as AppRole[], pages: user.customRole.pages };
+    return {
+      roles: rolesForPages(user.customRole.pages) as AppRole[],
+      pages: user.customRole.pages,
+      actions: user.customRole.restrictActions ? (user.customRole.actions ?? []) : null
+    };
   }
-  return { roles: [user.role as AppRole], pages: null };
+  return { roles: [user.role as AppRole], pages: null, actions: null };
+}
+
+/** L'utilisateur peut-il faire cette action (rôle personnalisé limité) ? */
+export function canDo(context: Pick<TenantContext, 'grants'>, action: ActionKey) {
+  return actionAllowed(context.grants.actions, action);
 }
 
 function toContext(session: NonNullable<Awaited<ReturnType<typeof readSession>>>): TenantContext {
@@ -143,6 +153,8 @@ type ApiOptions = {
   anyModule?: readonly ModuleKey[];
   /** Action d'administration : exige le rôle de base lui-même, jamais délégué par un rôle personnalisé. */
   strictRole?: boolean;
+  /** Action sensible : refusée si le rôle personnalisé de l'utilisateur ne l'inclut pas. */
+  action?: ActionKey;
 };
 
 export async function authorizeApi(allowedRoles: readonly AppRole[], options: ApiOptions = {}):
@@ -160,6 +172,9 @@ export async function authorizeApi(allowedRoles: readonly AppRole[], options: Ap
   // Rôle personnalisé : l'API doit servir l'une de ses pages (droits fins côté serveur).
   if (context.grants.pages && !apiAllowedForPages((await headers()).get('x-aulia-pathname'), context.grants.pages)) {
     return { response: NextResponse.json({ error: 'Cette action ne fait pas partie de votre rôle.' }, { status: 403 }) };
+  }
+  if (!actionAllowed(context.grants.actions, options.action)) {
+    return { response: NextResponse.json({ error: 'Votre rôle ne permet pas cette action.' }, { status: 403 }) };
   }
   if (options.anyModule?.length && !options.anyModule.some((key) => context.organization.modules.includes(key))) {
     return { response: NextResponse.json({ error: 'Ce module n’est pas activé pour votre entreprise.' }, { status: 403 }) };

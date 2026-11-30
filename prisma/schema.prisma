@@ -146,6 +146,8 @@ model Organization {
   leaveRequests       LeaveRequest[]
   timeRecords         TimeRecord[]
   payrollRuns         PayrollRun[]
+  salaryAdvances      SalaryAdvance[]
+  posClosings         PosClosing[]
   exchangeRates       ExchangeRate[]
   fixedAssets         FixedAsset[]
   shipments           Shipment[]
@@ -618,6 +620,8 @@ model Invoice {
   /// TVA incluse dans le montant dû (subtotal = TTC)
   taxRate        Decimal  @default(0) @db.Decimal(5, 2)
   taxAmount      Decimal  @default(0) @db.Decimal(20, 2)
+  /// Avoir : facture de caisse annulée ou remboursée par cette pièce
+  refundOfId     String?  @unique
   id          String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1100,6 +1104,9 @@ model CustomRole {
   name           String
   description    String?
   pages          String[]
+  /// Si vrai, seules les actions listées sont permises (sinon toutes celles des pages)
+  restrictActions Boolean     @default(false)
+  actions        String[]     @default([])
   createdById    String
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -1186,6 +1193,7 @@ model Employee {
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
   leaveRequests         LeaveRequest[]
+  salaryAdvances        SalaryAdvance[]
   timeRecords           TimeRecord[]
   payslips              Payslip[]
 
@@ -1222,6 +1230,8 @@ model TimeRecord {
   date           DateTime     @db.Date
   status         TimeStatus   @default(PRESENT)
   hours          Decimal?     @db.Decimal(5, 2)
+  /// Heures supplémentaires de la journée, payées avec majoration
+  overtimeHours  Decimal?     @db.Decimal(5, 2)
   note           String?
   recordedById   String
   createdAt      DateTime     @default(now())
@@ -1310,4 +1320,53 @@ model FixedAsset {
   siteId          String?
   createdById     String
   createdAt       DateTime     @default(now())
+}
+
+enum AdvanceStatus {
+  PENDING
+  DEDUCTED
+  CANCELLED
+}
+
+/// Avance sur salaire, retenue sur la paie du mois indiqué.
+model SalaryAdvance {
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employeeId     String
+  employee       Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  amount         Decimal       @db.Decimal(20, 2)
+  paidAt         DateTime      @default(now())
+  /// Mois de retenue AAAA-MM
+  deductPeriod   String
+  reason         String?
+  status         AdvanceStatus @default(PENDING)
+  payrollRunId   String?
+  createdById    String
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, deductPeriod, status])
+}
+
+/// Clôture de caisse d'un point de vente pour une journée (rapport Z).
+model PosClosing {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  siteId         String?
+  /// Site ou « central » : clé d'unicité par jour
+  siteKey        String
+  businessDate   DateTime     @db.Date
+  tickets        Int
+  refunds        Int          @default(0)
+  total          Decimal      @db.Decimal(20, 2)
+  byMode         Json
+  expectedCash   Decimal      @db.Decimal(20, 2)
+  countedCash    Decimal      @db.Decimal(20, 2)
+  difference     Decimal      @db.Decimal(20, 2)
+  note           String?
+  closedById     String
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, siteKey, businessDate])
 }

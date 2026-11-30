@@ -30,6 +30,9 @@ export const payrollSettingsSchema = z.object({
   cdfPerUnit: z.coerce.number().positive().default(1),
   /** Jours ouvrables par mois, pour la retenue sur absence non justifiée */
   workingDays: z.coerce.number().int().min(20).max(31).default(26),
+  /** Heures normales par mois (45 h/semaine ≈ 195 h) et majoration des heures supplémentaires (%) */
+  monthlyHours: z.coerce.number().min(100).max(260).default(195),
+  overtimeRate: z.coerce.number().min(0).max(200).default(30),
   /** Validation des paramètres par le comptable de l'entreprise (nom et date) */
   validatedBy: z.string().trim().max(120).optional(),
   validatedAt: z.string().max(40).optional()
@@ -69,6 +72,10 @@ export type PayslipInput = {
   nonTaxableAllowances: number;
   dependents: number;
   absenceDays: number;
+  /** Heures supplémentaires du mois */
+  overtimeHours?: number;
+  /** Avances sur salaire à retenir ce mois */
+  advances?: number;
   otherDeductions?: number;
 };
 
@@ -77,12 +84,15 @@ export function computePayslip(input: PayslipInput, settings: PayrollSettings, h
   const absence = Math.min(Math.max(0, input.absenceDays), settings.workingDays);
   const earnedBase = round(input.baseSalary * (1 - absence / settings.workingDays));
   const absenceDeduction = round(input.baseSalary - earnedBase);
-  const contributory = round(earnedBase + input.allowances);
+  const overtimeHours = Math.max(0, input.overtimeHours ?? 0);
+  const overtimePay = round((input.baseSalary / settings.monthlyHours) * overtimeHours * (1 + settings.overtimeRate / 100));
+  const contributory = round(earnedBase + input.allowances + overtimePay);
   const gross = round(contributory + input.nonTaxableAllowances);
   const cnssEmployee = round(contributory * (settings.cnssEmployeeRate / 100));
   const taxable = round(contributory - cnssEmployee);
   const ipr = round(annualIpr(taxable * 12 * settings.cdfPerUnit, input.dependents, settings) / 12 / settings.cdfPerUnit);
-  const otherDeductions = round(input.otherDeductions ?? 0);
+  const advances = round(Math.max(0, input.advances ?? 0));
+  const otherDeductions = round((input.otherDeductions ?? 0) + advances);
   const net = round(gross - cnssEmployee - ipr - otherDeductions);
   const cnssEmployer = round(contributory * (settings.cnssEmployerRate / 100));
   const inpp = round(contributory * (inppRateFor(headcount, settings) / 100));
@@ -95,7 +105,7 @@ export function computePayslip(input: PayslipInput, settings: PayrollSettings, h
     otherDeductions,
     net,
     employerCharges: round(cnssEmployer + inpp + onem),
-    details: { baseSalary: input.baseSalary, absenceDays: absence, absenceDeduction, earnedBase, allowances: input.allowances, nonTaxableAllowances: input.nonTaxableAllowances, contributory, cnssEmployer, inpp, onem, dependents: input.dependents }
+    details: { baseSalary: input.baseSalary, absenceDays: absence, absenceDeduction, earnedBase, overtimeHours, overtimePay, advances, allowances: input.allowances, nonTaxableAllowances: input.nonTaxableAllowances, contributory, cnssEmployer, inpp, onem, dependents: input.dependents }
   };
 }
 

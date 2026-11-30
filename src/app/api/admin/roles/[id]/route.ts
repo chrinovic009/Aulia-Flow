@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
 import { customRoleSchema } from '@/lib/auth/custom-role-schema';
 import { sanitizeCustomPages } from '@/config/workspaces';
+import { sanitizeActions } from '@/config/actions';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -20,7 +21,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     data: {
       ...(parsed.data.name ? { name: parsed.data.name } : {}),
       ...(parsed.data.description !== undefined ? { description: parsed.data.description || null } : {}),
-      ...(pages ? { pages } : {})
+      ...(pages ? { pages } : {}),
+      ...(parsed.data.restrictActions !== undefined ? { restrictActions: parsed.data.restrictActions } : {}),
+      ...(parsed.data.actions ? { actions: sanitizeActions(parsed.data.actions) } : {})
     }
   });
   await access.db.auditLog.create({

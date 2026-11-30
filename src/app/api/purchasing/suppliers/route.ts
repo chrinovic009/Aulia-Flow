@@ -10,7 +10,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(PURCHASING_ROLES, { anyModule: ['purchasing'] });
+  const access = await authorizeApi(PURCHASING_ROLES, { action: 'suppliers.manage', anyModule: ['purchasing'] });
   if ('response' in access) return access.response;
   const parsed = supplierSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Fournisseur invalide.' }, { status: 400 });

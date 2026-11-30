@@ -34,7 +34,9 @@ export const GUIDE: GuideSection[] = [
       'Un article hors catalogue s’ajoute avec sa désignation et son prix en bas de l’écran.',
       'Choisissez le mode de paiement ; en espèces, saisissez le montant reçu pour voir la monnaie à rendre.',
       '« Encaisser » enregistre la vente, sort le stock du point de vente et ouvre le ticket à imprimer.',
-      'Sans réseau, la vente est gardée sur l’appareil et envoyée automatiquement au retour de la connexion.'
+      'Sans réseau, la vente est gardée sur l’appareil et envoyée automatiquement au retour de la connexion.',
+      'Erreur ou retour client : « Annuler » à côté du ticket (direction ou finance) crée un avoir, rembourse et remet les articles en stock.',
+      'En fin de journée : comptez les espèces, saisissez le montant dans « Clôture de caisse » ; l’écart est comptabilisé et le rapport Z s’imprime.'
     ]
   },
   {
@@ -65,7 +67,10 @@ export const GUIDE: GuideSection[] = [
       'RH & paie › Personnel : créez chaque employé avec son salaire de base, ses primes et indemnités, son nombre de personnes à charge.',
       'Présences : chaque jour, marquez seulement les absents, retards et congés ; tout le monde est présent par défaut.',
       'Congés : enregistrez la demande, puis accordez-la ou refusez-la ; un congé accordé s’inscrit au pointage.',
-      'Paie : choisissez le mois et « Calculer la paie » (CNSS, IPR, INPP, ONEM, absences). Vérifiez, validez, puis marquez comme payée.',
+      'Heures supplémentaires : saisissez-les au pointage du jour ; elles sont payées avec la majoration réglée dans les paramètres.',
+      'Avances sur salaire : versez-les depuis l’onglet Paie en choisissant le mois de retenue.',
+      'Paie : choisissez le mois et « Calculer la paie » (CNSS, IPR, INPP, ONEM, absences, heures sup., avances). Vérifiez, validez, puis marquez comme payée.',
+      'Une fois la paie validée, imprimez les bordereaux CNSS, IPR et INPP/ONEM pour vos déclarations.',
       'Chaque bulletin s’imprime depuis la paie. Les taux se règlent dans « Paramètres de paie » (DG).'
     ]
   },

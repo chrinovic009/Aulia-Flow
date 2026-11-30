@@ -15,7 +15,7 @@ export type Sources = {
   payments: { id: string; receivedAt: Date; amount: number; mode: string; reference?: string | null; customer: string }[];
   expenses: { id: string; spentAt: Date; amount: number; taxAmount: number; category: string; description: string; purchaseOrderCode?: string | null }[];
   receipts: { id: string; date: Date; code: string; supplier: string; amount: number; stockable: boolean; taxAmount?: number }[];
-  payrolls: { id: string; period: string; validatedAt: Date; paidAt?: Date | null; gross: number; employerCharges: number; cnss: number; ipr: number; others: number; net: number }[];
+  payrolls: { id: string; period: string; validatedAt: Date; paidAt?: Date | null; gross: number; employerCharges: number; cnss: number; ipr: number; others: number; net: number; advances?: number }[];
   manual: LedgerEntry[];
   /** Ventes de produits fabriqués (702) plutôt que de marchandises (701). */
   producesGoods: boolean;
@@ -31,7 +31,13 @@ export function isBalanced(entry: Pick<LedgerEntry, 'lines'>) {
 }
 
 export function entry(date: Date, journal: string, label: string, source: string, lines: LedgerLine[], reference?: string): LedgerEntry {
-  return { date, journal, label, source, reference, lines: lines.filter((l) => cents(l.debit) !== 0 || cents(l.credit) !== 0).map((l) => ({ ...l, debit: money(l.debit), credit: money(l.credit) })) };
+  // Un montant négatif (avoir, remboursement) passe de l'autre côté du compte.
+  const normalized = lines.map((l) => {
+    const debit = (l.debit > 0 ? l.debit : 0) + (l.credit < 0 ? -l.credit : 0);
+    const credit = (l.credit > 0 ? l.credit : 0) + (l.debit < 0 ? -l.debit : 0);
+    return { ...l, debit, credit };
+  });
+  return { date, journal, label, source, reference, lines: normalized.filter((l) => cents(l.debit) !== 0 || cents(l.credit) !== 0).map((l) => ({ ...l, debit: money(l.debit), credit: money(l.credit) })) };
 }
 
 type Doc<K extends keyof Omit<Sources, 'manual' | 'producesGoods'>> = Sources[K][number];
@@ -84,7 +90,9 @@ export function payrollEntries(run: Doc<'payrolls'>): LedgerEntry[] {
       { account: '422', debit: 0, credit: run.net },
       { account: '431', debit: 0, credit: run.cnss },
       { account: '447', debit: 0, credit: run.ipr },
-      { account: '438', debit: 0, credit: run.others }
+      { account: '438', debit: 0, credit: run.others },
+      // Avances sur salaire retenues : elles soldent la créance sur le personnel.
+      { account: '421', debit: 0, credit: run.advances ?? 0 }
     ], run.period)
   ];
   if (run.paidAt)
@@ -95,6 +103,24 @@ export function payrollEntries(run: Doc<'payrolls'>): LedgerEntry[] {
       ], run.period)
     );
   return out;
+}
+
+/** Avance sur salaire versée au salarié (créance sur le personnel). */
+export function advanceEntry(adv: { id: string; paidAt: Date; amount: number; employee: string }): LedgerEntry {
+  return entry(adv.paidAt, 'CA', `Avance sur salaire · ${adv.employee}`, `advance:${adv.id}`, [
+    { account: '421', debit: adv.amount, credit: 0 },
+    { account: '571', debit: 0, credit: adv.amount }
+  ]);
+}
+
+/** Écart de caisse constaté à la clôture : manquant (658) ou excédent (758). */
+export function cashDifferenceEntry(closing: { id: string; date: Date; difference: number; site: string }): LedgerEntry {
+  const missing = closing.difference < 0;
+  const amount = Math.abs(closing.difference);
+  return entry(closing.date, 'CA', `${missing ? 'Manquant' : 'Excédent'} de caisse · ${closing.site}`, `pos-closing:${closing.id}`, [
+    { account: missing ? '658' : '571', debit: amount, credit: 0 },
+    { account: missing ? '571' : '758', debit: 0, credit: amount }
+  ]);
 }
 
 /** Écritures automatiques + manuelles, triées par date. */

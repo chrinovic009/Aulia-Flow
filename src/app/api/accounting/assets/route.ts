@@ -13,7 +13,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'FINANCE'], { anyModule: ['accounting'] });
+  const access = await authorizeApi(['DG', 'FINANCE'], { action: 'accounting.assets', anyModule: ['accounting'] });
   if ('response' in access) return access.response;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Immobilisation invalide.' }, { status: 400 });

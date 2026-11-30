@@ -270,7 +270,7 @@ async function handleEntry(request: Request, context: { params: Promise<{ entry:
   if (!Object.hasOwn(roleByEntry, rawEntry))
     return NextResponse.json({ error: 'Formulaire inconnu.' }, { status: 404 });
   const entry = rawEntry as EntryName;
-  const access = await authorizeApi([roleByEntry[entry]], { anyModule: moduleByEntry[entry] ?? [] });
+  const access = await authorizeApi([roleByEntry[entry]], { anyModule: moduleByEntry[entry] ?? [], action: entry === 'expense' ? 'expenses.create' : undefined });
   if ('response' in access) return access.response;
   const { db } = access;
   // Les emballages consignés ne sont suivis que si l'entreprise a activé ce module.

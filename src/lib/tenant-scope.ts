@@ -53,7 +53,9 @@ export const ORGANIZATION_MODELS = new Set([
   'TimeRecord',
   'PayrollRun',
   'ExchangeRate',
-  'FixedAsset'
+  'FixedAsset',
+  'SalaryAdvance',
+  'PosClosing'
 ]);
 
 /** Modèles rattachés à un parent cloisonné : on filtre par la relation vers ce parent. */
@@ -73,7 +75,7 @@ export const PARENT_SCOPED_MODELS: Record<string, string> = {
 export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder', 'PayrollRun']);
 
 /** Opérations rattachées à un site : un utilisateur affecté à un site ne voit et ne crée que les siennes. */
-export const SITE_MODELS = new Set(['Shipment', 'Invoice', 'Payment', 'Expense', 'StockMovement', 'PurchaseOrder', 'RecordEntry']);
+export const SITE_MODELS = new Set(['PosClosing', 'Shipment', 'Invoice', 'Payment', 'Expense', 'StockMovement', 'PurchaseOrder', 'RecordEntry']);
 
 /** Modèles volontairement hors cloisonnement (référentiel de la plateforme). */
 export const GLOBAL_MODELS = new Set(['Organization']);
@@ -211,7 +213,9 @@ export const LOCK_RULES: Record<string, { date: string; immutable: string[] | nu
   JournalEntry: { date: 'date', immutable: null },
   StockMovement: { date: 'createdAt', immutable: null },
   PurchaseOrder: { date: 'orderedAt', immutable: ['total', 'taxAmount', 'taxRate', 'orderedAt', 'supplierId'] },
-  FixedAsset: { date: 'acquiredAt', immutable: ['cost', 'acquiredAt', 'accountCode', 'usefulLifeYears', 'paidFrom'] }
+  FixedAsset: { date: 'acquiredAt', immutable: ['cost', 'acquiredAt', 'accountCode', 'usefulLifeYears', 'paidFrom'] },
+  SalaryAdvance: { date: 'paidAt', immutable: ['amount', 'paidAt', 'employeeId'] },
+  PosClosing: { date: 'businessDate', immutable: null }
 };
 
 const WRITE_WITH_WHERE = new Set(['update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);

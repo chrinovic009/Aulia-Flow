@@ -35,7 +35,7 @@ export async function GET() {
 
 /** Facture de services ou de prestations : sans bon de sortie ni stock. */
 export async function POST(request: Request) {
-  const access = await authorizeApi(ROLES, { anyModule: MODULES });
+  const access = await authorizeApi(ROLES, { action: 'invoices.create', anyModule: MODULES });
   if ('response' in access) return access.response;
   const parsed = invoiceSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Facture invalide.' }, { status: 400 });

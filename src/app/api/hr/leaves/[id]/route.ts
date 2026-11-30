@@ -7,7 +7,7 @@ const schema = z.object({ decision: z.enum(['APPROVED', 'REJECTED']) });
 
 /** Décision sur une demande de congé ; un congé accordé est reporté au pointage. */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG', 'MANAGER'], { anyModule: ['hr'] });
+  const access = await authorizeApi(['DG', 'MANAGER'], { action: 'hr.leaves', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const { id } = await params;
   const parsed = schema.safeParse(await request.json().catch(() => null));

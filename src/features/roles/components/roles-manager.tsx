@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { AssignablePage } from '@/config/workspaces';
+import { ACTIONS, type ActionKey } from '@/config/actions';
 
-type RoleRow = { id: string; name: string; description: string; pages: string[]; users: number };
+type RoleRow = { id: string; name: string; description: string; pages: string[]; restrictActions: boolean; actions: string[]; users: number };
 type UserRow = { id: string; name: string; base: string; customRoleId: string | null };
 
 const selectClass = 'border-input bg-background h-9 w-full rounded-md border px-3 text-sm';
@@ -24,7 +25,7 @@ async function send(url: string, method: string, body?: unknown) {
 
 export function RolesManager({ pages, roles, users }: { pages: AssignablePage[]; roles: RoleRow[]; users: UserRow[] }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<{ id?: string; name: string; description: string; pages: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ id?: string; name: string; description: string; pages: string[]; restrictActions: boolean; actions: string[] } | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,7 +62,7 @@ export function RolesManager({ pages, roles, users }: { pages: AssignablePage[];
       <section className='space-y-3'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <h2 className='text-lg font-semibold'>Rôles de l’entreprise</h2>
-          <Button onClick={() => { setError(''); setDraft({ name: '', description: '', pages: [] }); }}>
+          <Button onClick={() => { setError(''); setDraft({ name: '', description: '', pages: [], restrictActions: false, actions: [] }); }}>
             <Icons.add className='size-4' /> Nouveau rôle
           </Button>
         </div>
@@ -74,7 +75,7 @@ export function RolesManager({ pages, roles, users }: { pages: AssignablePage[];
         ) : (
           <div className='af-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
             {roles.map((role) => (
-              <button key={role.id} type='button' className='text-left' onClick={() => { setError(''); setDraft({ id: role.id, name: role.name, description: role.description, pages: role.pages }); }}>
+              <button key={role.id} type='button' className='text-left' onClick={() => { setError(''); setDraft({ id: role.id, name: role.name, description: role.description, pages: role.pages, restrictActions: role.restrictActions, actions: role.actions }); }}>
                 <Card className='af-metric h-full'>
                   <CardHeader>
                     <CardTitle>{role.name}</CardTitle>
@@ -164,6 +165,31 @@ export function RolesManager({ pages, roles, users }: { pages: AssignablePage[];
                   </div>
                 </fieldset>
               ))}
+              <fieldset className='rounded-lg border p-3'>
+                <legend className='px-1 text-sm font-medium'>Actions sensibles</legend>
+                <label className='mb-2 flex items-center gap-2 text-sm'>
+                  <input type='checkbox' className='accent-primary size-4' checked={draft.restrictActions} onChange={(e) => setDraft({ ...draft, restrictActions: e.target.checked })} />
+                  Limiter aux actions cochées (sinon toutes les actions des pages choisies)
+                </label>
+                {draft.restrictActions ? (
+                  <div className='grid gap-2 sm:grid-cols-2'>
+                    {(Object.entries(ACTIONS) as [ActionKey, { group: string; label: string }][]).map(([key, action]) => (
+                      <label key={key} className='flex items-center gap-2 text-sm'>
+                        <input
+                          type='checkbox'
+                          className='accent-primary size-4'
+                          checked={draft.actions.includes(key)}
+                          onChange={() => setDraft({ ...draft, actions: draft.actions.includes(key) ? draft.actions.filter((a) => a !== key) : [...draft.actions, key] })}
+                        />
+                        <span>
+                          <span className='text-muted-foreground'>{action.group} · </span>
+                          {action.label}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+              </fieldset>
               {error ? <p className='text-destructive text-sm'>{error}</p> : null}
             </div>
           ) : null}
@@ -187,7 +213,7 @@ export function RolesManager({ pages, roles, users }: { pages: AssignablePage[];
               disabled={busy || !draft?.name.trim() || !draft?.pages.length}
               onClick={async () => {
                 if (!draft) return;
-                const body = { name: draft.name, description: draft.description, pages: draft.pages };
+                const body = { name: draft.name, description: draft.description, pages: draft.pages, restrictActions: draft.restrictActions, actions: draft.actions };
                 if (await run(() => (draft.id ? send(`/api/admin/roles/${draft.id}`, 'PATCH', body) : send('/api/admin/roles', 'POST', body)), 'Rôle enregistré.')) setDraft(null);
               }}
             >

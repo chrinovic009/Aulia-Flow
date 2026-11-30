@@ -7,7 +7,7 @@ import { entryTitle, validateEntry } from '@/lib/registers/fields';
 type RouteContext = { params: Promise<{ id: string }> };
 
 async function loadEntry(id: string) {
-  const access = await authorizeApi(TENANT_ROLES, { anyModule: ['registers'] });
+  const access = await authorizeApi(TENANT_ROLES, { action: 'registers.edit', anyModule: ['registers'] });
   if ('response' in access) return access;
   const entry = await access.db.recordEntry.findUnique({ where: { id }, include: { type: true } });
   if (!entry || !canEditRegister(access.user.role, entry.type))

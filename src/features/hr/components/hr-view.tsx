@@ -20,6 +20,9 @@ export async function HrView({ path, tabs, searchParams }: { path: string; tabs:
       : Promise.resolve([]),
     rootDb.organization.findUnique({ where: { id: organization.id }, select: { payrollSettings: true } })
   ]);
+  const advances = tabs.includes('payroll')
+    ? await db.salaryAdvance.findMany({ where: { status: { not: 'CANCELLED' } }, include: { employee: { select: { fullName: true } } }, orderBy: { paidAt: 'desc' }, take: 100 })
+    : [];
   return (
     <PageContainer pageTitle='RH & paie' pageDescription='Personnel, présences, congés et paie conforme RDC (CNSS, IPR, INPP, ONEM), avec bulletins imprimables.'>
       <HrBoard
@@ -47,7 +50,7 @@ export async function HrView({ path, tabs, searchParams }: { path: string; tabs:
           annualLeaveDays: Number(e.annualLeaveDays),
           active: e.active
         }))}
-        time={Object.fromEntries(time.map((t) => [t.employeeId, { status: t.status, hours: t.hours ? Number(t.hours) : null }]))}
+        time={Object.fromEntries(time.map((t) => [t.employeeId, { status: t.status, hours: t.hours ? Number(t.hours) : null, overtime: t.overtimeHours ? Number(t.overtimeHours) : 0 }]))}
         leaves={leaves.map((l) => ({ id: l.id, employee: l.employee.fullName, kind: l.kind, start: l.startDate.toISOString(), end: l.endDate.toISOString(), days: Number(l.days), status: l.status, reason: l.reason ?? '' }))}
         runs={runs.map((r) => ({
           id: r.id,
@@ -61,6 +64,7 @@ export async function HrView({ path, tabs, searchParams }: { path: string; tabs:
           payslips: r.payslips.map((p) => ({ id: p.id, employee: p.employee.fullName, matricule: p.employee.matricule, gross: Number(p.gross), cnss: Number(p.cnssEmployee), ipr: Number(p.ipr), net: Number(p.net), employer: Number(p.employerCharges) }))
         }))}
         settings={readPayrollSettings(org?.payrollSettings)}
+        advances={advances.map((a) => ({ id: a.id, employee: a.employee.fullName, amount: Number(a.amount), paidAt: a.paidAt.toISOString(), deductPeriod: a.deductPeriod, status: a.status, reason: a.reason ?? '' }))}
       />
     </PageContainer>
   );

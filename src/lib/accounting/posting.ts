@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import type { TenantDb } from '@/lib/tenant-db';
 import {
   accumulatedDepreciation,
+  advanceEntry,
+  cashDifferenceEntry,
   assetEntry,
   depreciationAccount,
   expenseEntry,
@@ -25,7 +27,7 @@ import { accountLabel } from './plan';
 
 const BATCH = 500;
 
-async function unposted(db: TenantDb, organizationId: string, table: 'Invoice' | 'Payment' | 'Expense' | 'FixedAsset', prefix: string, extra = Prisma.empty) {
+async function unposted(db: TenantDb, organizationId: string, table: 'Invoice' | 'Payment' | 'Expense' | 'FixedAsset' | 'SalaryAdvance' | 'PosClosing', prefix: string, extra = Prisma.empty) {
   const rows = await db.$queryRaw<{ id: string }[]>`
     SELECT d."id" FROM ${Prisma.raw(`"${table}"`)} d
     WHERE d."organizationId" = ${organizationId} ${extra}
@@ -83,6 +85,19 @@ export async function syncLedger(db: TenantDb, org: { id: string; producesGoods:
     for (const a of assets) await post(assetEntry(toAsset(a)));
   }
 
+  const advanceIds = await unposted(db, org.id, 'SalaryAdvance', 'advance:', Prisma.sql`AND d."status" <> 'CANCELLED'`);
+  if (advanceIds.length) {
+    const advances = await db.salaryAdvance.findMany({ where: { id: { in: advanceIds } }, include: { employee: { select: { fullName: true } } } });
+    for (const a of advances) await post(advanceEntry({ id: a.id, paidAt: a.paidAt, amount: Number(a.amount), employee: a.employee.fullName }));
+  }
+  const closingIds = await unposted(db, org.id, 'PosClosing', 'pos-closing:', Prisma.sql`AND d."difference" <> 0`);
+  if (closingIds.length) {
+    const closings = await db.posClosing.findMany({ where: { id: { in: closingIds } } });
+    const sites = new Map((await db.site.findMany({ select: { id: true, name: true } })).map((site) => [site.id, site.name]));
+    for (const c of closings)
+      await post(cashDifferenceEntry({ id: c.id, date: new Date(`${c.businessDate.toISOString().slice(0, 10)}T20:00:00`), difference: Number(c.difference), site: c.siteId ? (sites.get(c.siteId) ?? 'Point de vente') : 'Caisse centrale' }));
+  }
+
   // Réceptions d'achats : on comptabilise l'écart entre la valeur reçue et ce qui est déjà passé.
   const orders = await db.purchaseOrder.findMany({
     where: { status: { in: ['PARTIALLY_RECEIVED', 'RECEIVED'] } },
@@ -136,7 +151,9 @@ export async function syncLedger(db: TenantDb, org: { id: string; producesGoods:
         employerCharges: total((p) => Number(p.employerCharges)),
         cnss: total((p) => Number(p.cnssEmployee) + (details(p).cnssEmployer ?? 0)),
         ipr: total((p) => Number(p.ipr)),
-        others: total((p) => Number(p.otherDeductions) + (details(p).inpp ?? 0) + (details(p).onem ?? 0)),
+        others: total((p) => (details(p).inpp ?? 0) + (details(p).onem ?? 0)),
+        // Les retenues sur salaire sont des remboursements d'avances (compte 421).
+        advances: total((p) => Number(p.otherDeductions)),
         net: total((p) => Number(p.net))
       });
       for (const e of entries) if (!done.has(e.source)) await post(e);

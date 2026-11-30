@@ -74,3 +74,9 @@ En plus des nouvelles saisies, sont gardées sur l'appareil et rejouées sans do
 ## Langue
 
 Le français est la langue par défaut. Chaque utilisateur peut passer l'interface en anglais (Profil › Préférences). Les textes sont traduits par un dictionnaire unique (`src/lib/i18n/en.ts`, texte français → anglais) : pour traduire un nouvel écran, il suffit d'y ajouter ses textes. Les données saisies par l'entreprise (noms, fiches) ne sont pas traduites.
+
+## Compléments d'exploitation
+
+- **Caisse** : annulation de ticket par avoir (direction, finance), remboursement et retour en stock ; clôture de caisse quotidienne par point de vente avec comptage des espèces, écart comptabilisé (658 manquant / 758 excédent) et rapport Z imprimable. Aucune vente ni annulation après la clôture du jour.
+- **Paie** : heures supplémentaires saisies au pointage (majoration paramétrable, 195 h/mois par défaut), avances sur salaire versées en caisse (421) et retenues sur le mois choisi, bordereaux CNSS, IPR et INPP/ONEM imprimables après validation.
+- **Rôles personnalisés** : en plus des pages, le DG peut limiter les actions sensibles (vendre, annuler un ticket, clôturer la caisse, régler un fournisseur, valider la paie, passer une écriture…). Le contrôle est fait par le serveur.

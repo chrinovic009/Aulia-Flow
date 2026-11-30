@@ -20,7 +20,7 @@ export default async function RolesPage() {
     >
       <RolesManager
         pages={assignablePages(organization)}
-        roles={roles.map((role) => ({ id: role.id, name: role.name, description: role.description ?? '', pages: role.pages, users: role._count.users }))}
+        roles={roles.map((role) => ({ id: role.id, name: role.name, description: role.description ?? '', pages: role.pages, restrictActions: role.restrictActions, actions: role.actions, users: role._count.users }))}
         users={users.map((u) => ({ id: u.id, name: u.fullName, base: u.jobTitle || roleLabel(u.role, organization.vocabulary), customRoleId: u.customRoleId }))}
       />
     </PageContainer>

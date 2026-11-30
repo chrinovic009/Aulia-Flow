@@ -10,7 +10,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 /** Prépare (ou recalcule) la paie d'un mois, en brouillon. */
 export async function POST(request: Request) {
-  const access = await authorizeApi(PAYROLL_ROLES, { anyModule: ['hr'] });
+  const access = await authorizeApi(PAYROLL_ROLES, { action: 'payroll.compute', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Période invalide.' }, { status: 400 });
@@ -28,6 +28,10 @@ export async function POST(request: Request) {
   if (!employees.length) return NextResponse.json({ error: 'Aucun employé actif pour cette période.' }, { status: 400 });
   const absences = await db.timeRecord.groupBy({ by: ['employeeId'], where: { status: 'ABSENT', date: { gte: start, lt: end } }, _count: { _all: true }, orderBy: { employeeId: 'asc' } });
   const absentDays = new Map(absences.map((row) => [row.employeeId, row._count._all]));
+  const overtime = await db.timeRecord.groupBy({ by: ['employeeId'], where: { date: { gte: start, lt: end }, overtimeHours: { gt: 0 } }, _sum: { overtimeHours: true }, orderBy: { employeeId: 'asc' } });
+  const overtimeHours = new Map(overtime.map((row) => [row.employeeId, Number(row._sum.overtimeHours ?? 0)]));
+  const advanceRows = await db.salaryAdvance.groupBy({ by: ['employeeId'], where: { deductPeriod: period, status: 'PENDING' }, _sum: { amount: true }, orderBy: { employeeId: 'asc' } });
+  const advances = new Map(advanceRows.map((row) => [row.employeeId, Number(row._sum.amount ?? 0)]));
 
   const slips = employees.map((employee) => ({
     employeeId: employee.id,
@@ -37,12 +41,19 @@ export async function POST(request: Request) {
         allowances: Number(employee.allowances),
         nonTaxableAllowances: Number(employee.nonTaxableAllowances),
         dependents: employee.dependents,
-        absenceDays: absentDays.get(employee.id) ?? 0
+        absenceDays: absentDays.get(employee.id) ?? 0,
+        overtimeHours: overtimeHours.get(employee.id) ?? 0,
+        advances: advances.get(employee.id) ?? 0
       },
       settings,
       employees.length
     )
   }));
+  const negative = slips.find((slip) => slip.net < 0);
+  if (negative) {
+    const who = employees.find((e) => e.id === negative.employeeId)?.fullName ?? 'un employé';
+    return NextResponse.json({ error: `Les avances de ${who} dépassent son salaire du mois : reportez une partie au mois suivant.` }, { status: 409 });
+  }
   const totals = {
     totalGross: round(slips.reduce((s, p) => s + p.gross, 0)),
     totalNet: round(slips.reduce((s, p) => s + p.net, 0)),

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { authorizeApi } from '@/lib/auth/app-access';
+import { authorizeApi, canDo } from '@/lib/auth/app-access';
 import { withIdempotency } from '@/lib/idempotency';
 import { receptionStatus } from '@/lib/billing/lines';
 import { PURCHASING_ROLES, purchaseActionSchema } from '@/lib/purchasing/schemas';
@@ -21,7 +21,8 @@ async function handlePATCH(request: Request, { params }: RouteContext) {
   const parsed = purchaseActionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Action invalide.' }, { status: 400 });
   const input = parsed.data;
-  if (!(ACTION_ROLES[input.action] as readonly string[]).includes(access.user.role))
+  const actionKey = ({ receive: 'purchases.receive', pay: 'purchases.pay', cancel: 'purchases.cancel' } as const)[input.action];
+  if (!(ACTION_ROLES[input.action] as readonly string[]).some((role) => access.grants.roles.includes(role as never)) || !canDo(access, actionKey))
     return NextResponse.json({ error: 'Votre poste ne permet pas cette action.' }, { status: 403 });
   const { db, organization, user } = access;
   const withInventory = organization.modules.includes('inventory');

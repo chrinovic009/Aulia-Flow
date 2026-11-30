@@ -33,6 +33,7 @@ export const timeSchema = z.object({
         employeeId: z.string().min(1),
         status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'LEAVE', 'HOLIDAY']),
         hours: z.coerce.number().min(0).max(24).optional(),
+        overtimeHours: z.coerce.number().min(0).max(16).optional(),
         note: text(200)
       })
     )
@@ -68,3 +69,10 @@ export function employeeData(input: Partial<z.infer<typeof employeeSchema>>) {
     paymentMethod: blank(input.paymentMethod)
   };
 }
+
+export const advanceSchema = z.object({
+  employeeId: z.string().min(1, 'Choisissez un employé.'),
+  amount: z.coerce.number().positive('Montant invalide.'),
+  deductPeriod: periodSchema,
+  reason: text(200)
+});

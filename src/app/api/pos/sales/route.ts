@@ -27,7 +27,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * doublon grâce à `clientId`.
  */
 export async function POST(request: Request) {
-  const access = await authorizeApi(POS_ROLES, { anyModule: ['pos'] });
+  const access = await authorizeApi(POS_ROLES, { action: 'pos.sell', anyModule: ['pos'] });
   if ('response' in access) return access.response;
   const parsed = saleSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Vente invalide.' }, { status: 400 });
@@ -41,6 +41,10 @@ export async function POST(request: Request) {
   const siteId = access.siteId ?? input.siteId ?? null;
   if (siteId && !access.siteId && !(await db.site.findFirst({ where: { id: siteId, active: true }, select: { id: true } })))
     return NextResponse.json({ error: 'Point de vente introuvable.' }, { status: 404 });
+  // Caisse déjà clôturée aujourd'hui pour ce point de vente : plus de vente sur cette journée.
+  const today = new Date().toISOString().slice(0, 10);
+  if (await db.posClosing.findFirst({ where: { siteKey: siteId ?? 'central', businessDate: new Date(`${today}T00:00:00Z`) }, select: { id: true } }))
+    return NextResponse.json({ error: 'La caisse de ce point de vente est clôturée pour aujourd’hui.' }, { status: 409 });
 
   const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
   const vatRate = input.applyVat && org?.vatRegistered ? Number(org.vatRate) : 0;

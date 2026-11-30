@@ -4,7 +4,7 @@ import { leaveDays } from '@/lib/payroll/compute';
 import { leaveSchema } from '@/lib/payroll/schemas';
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'MANAGER'], { anyModule: ['hr'] });
+  const access = await authorizeApi(['DG', 'MANAGER'], { action: 'hr.leaves', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const parsed = leaveSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Demande invalide.' }, { status: 400 });

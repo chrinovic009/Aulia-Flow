@@ -4,7 +4,7 @@ import { timeSchema } from '@/lib/payroll/schemas';
 
 /** Pointage d'une journée : une ligne par employé (remplace le pointage existant). */
 export async function POST(request: Request) {
-  const access = await authorizeApi(['DG', 'MANAGER'], { anyModule: ['hr'] });
+  const access = await authorizeApi(['DG', 'MANAGER'], { action: 'hr.time', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const parsed = timeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Pointage invalide.' }, { status: 400 });
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (known !== new Set(ids).size) return NextResponse.json({ error: 'Employé inconnu dans le pointage.' }, { status: 400 });
   await access.db.$transaction(async (tx) => {
     for (const record of parsed.data.records) {
-      const data = { status: record.status, hours: record.hours ?? null, note: record.note || null, recordedById: access.user.id };
+      const data = { status: record.status, hours: record.hours ?? null, overtimeHours: record.overtimeHours ?? null, note: record.note || null, recordedById: access.user.id };
       const existing = await tx.timeRecord.findFirst({ where: { employeeId: record.employeeId, date }, select: { id: true } });
       if (existing) await tx.timeRecord.update({ where: { id: existing.id }, data });
       else await tx.timeRecord.create({ data: { ...data, employeeId: record.employeeId, date } });

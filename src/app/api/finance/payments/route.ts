@@ -34,7 +34,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const access = await authorizeApi(['FINANCE']);
+  const access = await authorizeApi(['FINANCE'], { action: 'payments.create' });
   if ('response' in access) return access.response;
   const { db } = access;
   const parsed = paymentInput.safeParse(await request.json());

@@ -52,6 +52,7 @@ export const API_PAGES: [string, string[] | 'any'][] = [
   ['/api/purchasing', PURCHASES],
   ['/api/accounting', ACCOUNTING],
   ['/api/hr/payroll', PAYROLL],
+  ['/api/hr/advances', PAYROLL],
   ['/api/hr/settings', ['/dashboard/hr']],
   ['/api/hr', [...HR, '/dashboard/finance-team/payroll']],
   ['/api/sites/transfers', ['/dashboard/manager/stock', '/dashboard/logistics-team/inventory']],

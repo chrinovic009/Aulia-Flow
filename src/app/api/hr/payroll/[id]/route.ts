@@ -8,7 +8,7 @@ const schema = z.object({ action: z.enum(['validate', 'pay', 'reopen']) });
 
 /** Validation (comptabilisation), paiement ou réouverture d'une paie. */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(PAYROLL_ROLES, { anyModule: ['hr'] });
+  const access = await authorizeApi(PAYROLL_ROLES, { action: 'payroll.validate', anyModule: ['hr'] });
   if ('response' in access) return access.response;
   const { id } = await params;
   const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -35,6 +35,17 @@ export async function PATCH(request: Request, { params }: RouteContext) {
           ? { status: 'PAID', paidAt: new Date() }
           : { status: 'DRAFT', validatedById: null, validatedAt: null }
   });
+  if (action === 'validate') {
+    const [pending, retained] = await Promise.all([
+      access.db.salaryAdvance.aggregate({ where: { deductPeriod: run.period, status: 'PENDING' }, _sum: { amount: true } }),
+      access.db.payslip.aggregate({ where: { runId: id }, _sum: { otherDeductions: true } })
+    ]);
+    if (Math.round(Number(pending._sum.amount ?? 0) * 100) !== Math.round(Number(retained._sum.otherDeductions ?? 0) * 100))
+      return NextResponse.json({ error: 'Des avances sur salaire ont changé depuis le calcul : recalculez la paie avant de la valider.' }, { status: 409 });
+  }
+  // Avances du mois : retenues à la validation, de nouveau en attente si la paie est rouverte.
+  if (action === 'validate') await access.db.salaryAdvance.updateMany({ where: { deductPeriod: run.period, status: 'PENDING' }, data: { status: 'DEDUCTED', payrollRunId: id } });
+  if (action === 'reopen') await access.db.salaryAdvance.updateMany({ where: { payrollRunId: id, status: 'DEDUCTED' }, data: { status: 'PENDING', payrollRunId: null } });
   await access.db.auditLog.create({ data: { actorId: access.user.id, action: `PAYROLL_${action.toUpperCase()}`, entity: 'PayrollRun', entityId: id, afterData: { period: run.period, status: updated.status } } });
   return NextResponse.json({ run: updated });
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authorizeApi } from '@/lib/auth/app-access';
 import { customRoleSchema as roleSchema } from '@/lib/auth/custom-role-schema';
 import { sanitizeCustomPages } from '@/config/workspaces';
+import { sanitizeActions } from '@/config/actions';
 
 export async function GET() {
   const access = await authorizeApi(['DG'], { strictRole: true });
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   if (!pages.length) return NextResponse.json({ error: 'Choisissez au moins une page.' }, { status: 400 });
   try {
     const role = await access.db.customRole.create({
-      data: { name: parsed.data.name, description: parsed.data.description || null, pages, createdById: access.user.id }
+      data: { name: parsed.data.name, description: parsed.data.description || null, pages, restrictActions: parsed.data.restrictActions ?? false, actions: sanitizeActions(parsed.data.actions ?? []), createdById: access.user.id }
     });
     await access.db.auditLog.create({ data: { actorId: access.user.id, action: 'CUSTOM_ROLE_CREATED', entity: 'CustomRole', entityId: role.id, afterData: { name: role.name, pages } } });
     return NextResponse.json({ role }, { status: 201 });

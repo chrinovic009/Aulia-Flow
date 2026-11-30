@@ -17,7 +17,7 @@ export async function GET() {
 
 /** Bon de commande fournisseur. */
 export async function POST(request: Request) {
-  const access = await authorizeApi(PURCHASING_ROLES, { anyModule: ['purchasing'] });
+  const access = await authorizeApi(PURCHASING_ROLES, { action: 'purchases.order', anyModule: ['purchasing'] });
   if ('response' in access) return access.response;
   const parsed = purchaseOrderSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Bon de commande invalide.' }, { status: 400 });
