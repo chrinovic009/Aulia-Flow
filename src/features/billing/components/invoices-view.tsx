@@ -1,6 +1,7 @@
 import PageContainer from '@/components/layout/page-container';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requirePathAccess } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
 import { formatMoney } from '@/lib/organization/catalog';
 import { InvoiceComposer, type InvoiceRow } from './invoice-composer';
 
@@ -14,6 +15,7 @@ export async function InvoicesView({ path }: { path: string }) {
       ? db.product.findMany({ where: { active: true }, select: { id: true, name: true, format: true }, orderBy: { name: 'asc' } })
       : Promise.resolve([])
   ]);
+  const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
   const money = (n: number) => formatMoney(n, organization.currency);
   const billed = invoices.reduce((sum, invoice) => sum + invoice.subtotal.toNumber(), 0);
   const due = invoices.reduce((sum, invoice) => sum + Math.max(0, invoice.subtotal.toNumber() - invoice.paidAmount.toNumber()), 0);
@@ -55,6 +57,7 @@ export async function InvoicesView({ path }: { path: string }) {
           customers={customers.map((customer) => ({ value: customer.id, label: customer.name }))}
           products={products.map((product) => ({ value: product.id, label: `${product.name} — ${product.format}` }))}
           currency={organization.currency}
+          vat={org?.vatRegistered ? Number(org.vatRate) : 0}
         />
       </div>
     </PageContainer>

@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const requestHeaders = await headers();
-  const { user: authenticated, organization, db } = await requirePathAccess(requestHeaders.get('x-aulia-pathname') ?? '/dashboard');
+  const { user: authenticated, organization, db, grants } = await requirePathAccess(requestHeaders.get('x-aulia-pathname') ?? '/dashboard');
   const role = authenticated.role as WorkspaceRole;
   const registers =
     role !== 'AULIA' && organization.modules.includes('registers')
@@ -30,11 +30,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
           (register) => canViewRegister(role, register)
         )
       : [];
-  const navGroups = buildNavGroups(role, organization, { isPlatformAdmin: authenticated.isPlatformAdmin, registers });
+  const navGroups = buildNavGroups(role, organization, { isPlatformAdmin: authenticated.isPlatformAdmin, registers, customPages: grants.pages });
   const user = { fullName: authenticated.fullName, email: authenticated.email, role: authenticated.role };
   const workspace = {
     organizationName: organization.name,
-    subtitle: role === 'AULIA' ? 'Plateforme AULIA' : `${roleLabel(role, organization.vocabulary)} · ${SECTORS[organization.sector].label}`,
+    subtitle:
+      role === 'AULIA'
+        ? 'Plateforme AULIA'
+        : `${grants.pages && authenticated.customRole ? authenticated.customRole.name : roleLabel(role, organization.vocabulary)} · ${authenticated.site?.name ?? SECTORS[organization.sector].label}`,
     profilePath: profilePathForRole(role),
     notificationsPath: notificationsPathForRole(role)
   };

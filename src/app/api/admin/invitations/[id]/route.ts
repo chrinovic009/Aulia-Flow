@@ -25,7 +25,7 @@ async function findManageableUser(db: TenantDb, id: string, actor: { id: string;
 }
 
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG', 'MANAGER']);
+  const access = await authorizeApi(['DG', 'MANAGER'], { strictRole: true });
   if ('response' in access) return access.response;
   const { db } = access;
   const { id } = await params;
@@ -76,7 +76,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 }
 
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG', 'MANAGER']);
+  const access = await authorizeApi(['DG', 'MANAGER'], { strictRole: true });
   if ('response' in access) return access.response;
   const { db } = access;
   const { id } = await params;

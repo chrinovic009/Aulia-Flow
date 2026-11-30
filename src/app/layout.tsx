@@ -23,15 +23,15 @@ const appUrl =
 export const metadata: Metadata = {
   ...(appUrl ? { metadataBase: new URL(appUrl) } : {}),
   title: {
-    default: 'Aulia Flow · Pilotage de production',
+    default: 'Aulia Flow · Le système d’exploitation de votre entreprise',
     template: '%s | Aulia Flow'
   },
   description:
-    'Suivi de la production, des stocks, des ventes et des finances de l’usine Aulia Flow.',
+    'Opérations, ventes, achats, stocks, comptabilité, paie et registres sur mesure pour toute entreprise, même hors ligne.',
   openGraph: {
-    title: 'Aulia Flow · Pilotage de production',
+    title: 'Aulia Flow · Le système d’exploitation de votre entreprise',
     description:
-      'Suivi de la production, des stocks, des ventes et des finances de l’usine Aulia Flow.',
+      'Opérations, ventes, achats, stocks, comptabilité, paie et registres sur mesure pour toute entreprise, même hors ligne.',
     siteName: 'Aulia Flow',
     type: 'website',
     images: [
@@ -45,9 +45,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Aulia Flow · Pilotage de production',
+    title: 'Aulia Flow · Le système d’exploitation de votre entreprise',
     description:
-      'Suivi de la production, des stocks, des ventes et des finances de l’usine Aulia Flow.',
+      'Opérations, ventes, achats, stocks, comptabilité, paie et registres sur mesure pour toute entreprise, même hors ligne.',
     images: ['/shadcn-dashboard.png']
   }
 };

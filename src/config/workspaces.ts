@@ -39,7 +39,12 @@ export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; la
       { url: '/dashboard/commercial', icon: 'teams', anyModule: ['sales'], title: () => 'Commercial & réseau' },
       { url: '/dashboard/invoices', icon: 'forms', anyModule: ['finance', 'sales'], title: () => 'Facturation' },
       { url: '/dashboard/purchases', icon: 'product', anyModule: ['purchasing'], title: () => 'Fournisseurs & achats' },
+      { url: '/dashboard/pos', icon: 'billing', anyModule: ['pos'], title: () => 'Caisse' },
+      { url: '/dashboard/accounting', icon: 'forms', anyModule: ['accounting'], title: () => 'Comptabilité' },
+      { url: '/dashboard/hr', icon: 'teams', anyModule: ['hr'], title: () => 'RH & paie' },
       { url: '/dashboard/admin/registers', icon: 'forms', anyModule: ['registers'], title: () => 'Concevoir les registres' },
+      { url: '/dashboard/admin/sites', icon: 'workspace', title: () => 'Sites & points de vente' },
+      { url: '/dashboard/admin/roles', icon: 'badgeCheck', title: () => 'Rôles personnalisés' },
       { url: '/dashboard/admin/users', icon: 'user', title: () => 'Accès utilisateurs' },
       { url: '/dashboard/admin/organization', icon: 'settings', title: () => 'Paramètres de l’entreprise' }
     ]
@@ -55,6 +60,7 @@ export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; la
       { url: '/dashboard/manager/stock', icon: 'product', anyModule: ['inventory'], title: (p) => `Stocks & ${v(p).depot.toLowerCase()}` },
       { url: '/dashboard/manager/catalog', icon: 'forms', anyModule: ['inventory', 'sales'], title: () => 'Catalogue & références' },
       { url: '/dashboard/manager/teams', icon: 'teams', anyModule: ['teams'], title: () => 'Équipes & présences' },
+      { url: '/dashboard/manager/hr', icon: 'user', anyModule: ['hr'], title: () => 'Personnel, présences & congés' },
       { url: '/dashboard/manager/team-access', icon: 'user', title: () => 'Comptes utilisateurs' }
     ]
   },
@@ -68,6 +74,9 @@ export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; la
       { url: '/dashboard/finance-team/receivables', icon: 'teams', anyModule: ['sales'], title: (p) => `Créances ${v(p).customers.toLowerCase()}` },
       { url: '/dashboard/finance-team/expenses', icon: 'product', title: () => 'Dépenses' },
       { url: '/dashboard/finance-team/purchases', icon: 'billing', anyModule: ['purchasing'], title: () => 'Fournisseurs & achats' },
+      { url: '/dashboard/finance-team/pos', icon: 'billing', anyModule: ['pos'], title: () => 'Caisse' },
+      { url: '/dashboard/finance-team/accounting', icon: 'forms', anyModule: ['accounting'], title: () => 'Comptabilité' },
+      { url: '/dashboard/finance-team/payroll', icon: 'teams', anyModule: ['hr'], title: () => 'Paie' },
       { url: '/dashboard/finance-team/reports', icon: 'forms', title: () => 'Bilan & rapports' }
     ]
   },
@@ -90,6 +99,7 @@ export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; la
       { url: '/dashboard/marketing-team/clients', icon: 'teams', title: (p) => capitalize(v(p).customers) },
       { url: '/dashboard/marketing-team/pricing', icon: 'billing', title: () => 'Tarifs & promotions' },
       { url: '/dashboard/marketing-team/zones', icon: 'workspace', anyModule: ['marketing'], title: () => 'Zones de vente' },
+      { url: '/dashboard/marketing-team/pos', icon: 'billing', anyModule: ['pos'], title: () => 'Caisse' },
       { url: '/dashboard/marketing-team/analytics', icon: 'dashboard', title: () => 'Analyses & tendances' }
     ]
   },
@@ -114,13 +124,14 @@ export const WORKSPACES: Record<WorkspaceRole, { base: string; home?: string; la
       { url: '/dashboard/depot-team/loading', icon: 'forms', anyModule: ['sales', 'logistics'], title: () => 'Quai & chargements' },
       { url: '/dashboard/depot-team/stock', icon: 'product', title: () => 'Stock physique' },
       { url: '/dashboard/depot-team/returns', icon: 'workspace', anyModule: ['consignment'], title: (p) => `${capitalize(v(p).containers)} retournés` },
+      { url: '/dashboard/depot-team/pos', icon: 'billing', anyModule: ['pos'], title: () => 'Caisse' },
       { url: '/dashboard/depot-team/closing', icon: 'dashboard', title: () => 'Clôture de poste' }
     ]
   }
 };
 
 /** Pages communes à tous les rôles. */
-export const SHARED_PATHS = ['/dashboard', '/dashboard/profile', '/dashboard/notifications', '/dashboard/intelligence', '/dashboard/registers'];
+export const SHARED_PATHS = ['/dashboard', '/dashboard/profile', '/dashboard/notifications', '/dashboard/intelligence', '/dashboard/registers', '/dashboard/guide'];
 export const PLATFORM_PATH = '/dashboard/platform';
 
 const pageEnabled = (page: Pick<Page, 'anyModule' | 'allModules'>, profile: Pick<OrganizationProfile, 'modules'>) =>
@@ -159,19 +170,37 @@ export function isPathEnabled(access: PathAccess, profile: OrganizationProfile) 
 export type NavRegister = { slug: string; name: string; icon: string };
 
 /** Menu du rôle, filtré selon les modules de l'entreprise et formulé avec son vocabulaire. */
-export function buildNavGroups(role: WorkspaceRole, profile: OrganizationProfile, options: { isPlatformAdmin?: boolean; registers?: NavRegister[] } = {}): NavGroup[] {
+export function buildNavGroups(
+  role: WorkspaceRole,
+  profile: OrganizationProfile,
+  options: { isPlatformAdmin?: boolean; registers?: NavRegister[]; customPages?: readonly string[] | null } = {}
+): NavGroup[] {
   const workspace = WORKSPACES[role];
   // Les comptes AULIA n'ont pas d'activité propre : seulement la gestion des entreprises clientes.
   if (role === 'AULIA') {
     return [{ label: workspace.label(profile), items: workspace.pages.map((page) => ({ title: page.title(profile), url: page.url, icon: page.icon, isActive: false, items: [] })) }];
   }
+  // Rôle personnalisé : uniquement les pages choisies par le DG, regroupées par espace.
+  const workGroups: NavGroup[] = options.customPages
+    ? (Object.keys(WORKSPACES) as WorkspaceRole[])
+        .filter((key) => key !== 'AULIA')
+        .map((key) => ({
+          label: WORKSPACES[key].label(profile),
+          items: WORKSPACES[key].pages
+            .filter((page) => options.customPages!.includes(page.url) && pageEnabled(page, profile))
+            .map((page) => ({ title: page.title(profile), url: page.url, icon: page.icon, isActive: false, items: [] }))
+        }))
+        .filter((group) => group.items.length > 0)
+    : [
+        {
+          label: workspace.label(profile),
+          items: workspace.pages
+            .filter((page) => pageEnabled(page, profile))
+            .map((page) => ({ title: page.title(profile), url: page.url, icon: page.icon, isActive: false, items: [] }))
+        }
+      ];
   const groups: NavGroup[] = [
-    {
-      label: workspace.label(profile),
-      items: workspace.pages
-        .filter((page) => pageEnabled(page, profile))
-        .map((page) => ({ title: page.title(profile), url: page.url, icon: page.icon, isActive: false, items: [] }))
-    },
+    ...workGroups,
     ...(options.registers?.length && profile.modules.includes('registers')
       ? [
           {
@@ -188,7 +217,10 @@ export function buildNavGroups(role: WorkspaceRole, profile: OrganizationProfile
       : []),
     {
       label: 'Analyse',
-      items: [{ title: 'Intelligence', url: '/dashboard/intelligence', icon: 'sparkles', isActive: false, items: [] }]
+      items: [
+        { title: 'Intelligence', url: '/dashboard/intelligence', icon: 'sparkles', isActive: false, items: [] },
+        { title: 'Guide d’utilisation', url: '/dashboard/guide', icon: 'help', isActive: false, items: [] }
+      ]
     }
   ];
   if (options.isPlatformAdmin && role === 'DG') {
@@ -213,4 +245,58 @@ export function profilePathForRole(role: WorkspaceRole) {
 
 export function notificationsPathForRole(role: WorkspaceRole) {
   return role === 'DG' ? '/dashboard/notifications' : `${WORKSPACES[role].base}/notifications`;
+}
+
+/* ---------- Rôles personnalisés ---------- */
+
+/** Pages réservées au DG et à la gestion des comptes : jamais déléguées par un rôle personnalisé. */
+const NON_DELEGABLE = ['/dashboard/admin', '/dashboard/manager/team-access', PLATFORM_PATH];
+
+export type AssignablePage = { url: string; role: WorkspaceRole; group: string; title: string };
+
+/** Pages qu'un rôle personnalisé peut ouvrir, dans tous les espaces, selon les modules actifs. */
+export function assignablePages(profile: OrganizationProfile): AssignablePage[] {
+  return (Object.keys(WORKSPACES) as WorkspaceRole[])
+    .filter((role) => role !== 'AULIA')
+    .flatMap((role) =>
+      WORKSPACES[role].pages
+        .filter((page) => pageEnabled(page, profile) && !NON_DELEGABLE.some((prefix) => page.url === prefix || page.url.startsWith(`${prefix}/`)))
+        .map((page) => ({ url: page.url, role, group: WORKSPACES[role].label(profile), title: page.title(profile) }))
+    );
+}
+
+/** Garde uniquement des pages existantes et délégables. */
+export function sanitizeCustomPages(pages: readonly string[]): string[] {
+  const known = new Set(
+    (Object.keys(WORKSPACES) as WorkspaceRole[])
+      .filter((role) => role !== 'AULIA')
+      .flatMap((role) => WORKSPACES[role].pages.map((page) => page.url))
+      .filter((url) => !NON_DELEGABLE.some((prefix) => url === prefix || url.startsWith(`${prefix}/`)))
+  );
+  return [...new Set(pages.filter((url) => known.has(url)))];
+}
+
+/** Rôles d'accès (API) déduits des pages d'un rôle personnalisé. */
+export function rolesForPages(pages: readonly string[]): WorkspaceRole[] {
+  const roles = new Set<WorkspaceRole>();
+  for (const role of Object.keys(WORKSPACES) as WorkspaceRole[]) {
+    if (role === 'AULIA') continue;
+    if (WORKSPACES[role].pages.some((page) => pages.includes(page.url))) roles.add(role);
+  }
+  return [...roles];
+}
+
+/** Une URL est-elle ouverte à ce rôle personnalisé ? (pages choisies + profil/notifications des espaces concernés) */
+export function customRoleAllows(pathname: string, pages: readonly string[]): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (pages.some((url) => path === url || path.startsWith(`${url}/`))) return true;
+  return rolesForPages(pages).some((role) => {
+    const base = WORKSPACES[role].base;
+    return role !== 'DG' && (path === `${base}/profile` || path === `${base}/notifications` || path.startsWith(`${base}/profile/`));
+  });
+}
+
+export function homeForCustomRole(pages: readonly string[], profile: OrganizationProfile): string {
+  const page = assignablePages(profile).find((item) => pages.includes(item.url));
+  return page?.url ?? '/dashboard/intelligence';
 }

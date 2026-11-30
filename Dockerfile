@@ -41,6 +41,11 @@ ENV BUILD_STANDALONE=true
 
 RUN npm run build
 
+# Cible « migrator » : applique les migrations Prisma avant le démarrage
+# (docker compose -f compose.production.yml run --rm migrate).
+FROM builder AS migrator
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+
 # ============================================
 # Stage 3: Production runner
 # ============================================
@@ -68,5 +73,9 @@ COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 USER node
 
 EXPOSE 3000
+
+# Surveillance : le conteneur est déclaré malade si l'application ou la base ne répondent plus.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "server.js"]

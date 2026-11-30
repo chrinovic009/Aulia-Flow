@@ -329,7 +329,10 @@ export function PurchasesBoard({ role, currency, orders, suppliers, items }: { r
                 </SheetTitle>
                 <SheetDescription>
                   {STATUS[active.status][0]} · {money(active.total)} · réglé {money(active.paid)}
-                  {active.note ? ` · ${active.note}` : ''}
+                  {active.note ? ` · ${active.note}` : ''} ·{' '}
+                  <a className='text-primary underline' href={`/print/purchase-order/${active.id}`} target='_blank' rel='noopener'>
+                    Imprimer / PDF
+                  </a>
                 </SheetDescription>
               </SheetHeader>
               <div className='grid gap-4 px-4'>

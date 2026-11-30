@@ -44,7 +44,14 @@ export const ORGANIZATION_MODELS = new Set([
   'PurchaseOrder',
   'RecordType',
   'RecordEntry',
-  'IdempotentRequest'
+  'IdempotentRequest',
+  'Site',
+  'CustomRole',
+  'JournalEntry',
+  'Employee',
+  'LeaveRequest',
+  'TimeRecord',
+  'PayrollRun'
 ]);
 
 /** Modèles rattachés à un parent cloisonné : on filtre par la relation vers ce parent. */
@@ -55,11 +62,16 @@ export const PARENT_SCOPED_MODELS: Record<string, string> = {
   Attendance: 'shift',
   AuthSession: 'user',
   InvoiceLine: 'invoice',
-  PurchaseOrderLine: 'order'
+  PurchaseOrderLine: 'order',
+  JournalLine: 'entry',
+  Payslip: 'run'
 };
 
 /** Modèles portant un montant : sans devise précisée, on applique celle de l'entreprise. */
-export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder']);
+export const CURRENCY_MODELS = new Set(['Tariff', 'Invoice', 'Payment', 'Expense', 'Campaign', 'ShipmentItem', 'PurchaseOrder', 'PayrollRun']);
+
+/** Opérations rattachées à un site : un utilisateur affecté à un site ne voit et ne crée que les siennes. */
+export const SITE_MODELS = new Set(['Shipment', 'Invoice', 'Payment', 'Expense', 'StockMovement', 'PurchaseOrder', 'RecordEntry']);
 
 /** Modèles volontairement hors cloisonnement (référentiel de la plateforme). */
 export const GLOBAL_MODELS = new Set(['Organization']);
@@ -106,7 +118,15 @@ function withWhere(where: unknown, filter: Record<string, unknown>, unique: bool
   return Object.keys(current).length ? { AND: [current, filter] } : { ...filter };
 }
 
-export type ScopeOptions = { currency?: string };
+export type ScopeOptions = { currency?: string; siteId?: string | null };
+
+function stampSite(data: unknown, siteId: string): unknown {
+  if (Array.isArray(data)) return data.map((row) => stampSite(row, siteId));
+  if (!data || typeof data !== 'object') return data;
+  const row = data as Data;
+  // Un utilisateur de site ne peut pas écrire pour un autre site.
+  return { ...row, siteId };
+}
 
 function stampCurrency(data: unknown, currency: string | undefined): unknown {
   if (!currency) return data;
@@ -165,6 +185,12 @@ export function scopeArgs(model: string, operation: string, args: Args, organiza
   if (CURRENCY_MODELS.has(model)) {
     if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') next.data = stampCurrency(next.data, options.currency);
     if (operation === 'upsert') next.create = stampCurrency(next.create, options.currency);
+  }
+  // Utilisateur affecté à un site : ses lectures et écritures se limitent à ce site.
+  if (options.siteId && SITE_MODELS.has(model)) {
+    if (READ_OR_WRITE_WITH_WHERE.has(operation) || operation === 'upsert') next.where = withWhere(next.where, { siteId: options.siteId }, UNIQUE_WHERE.has(operation));
+    if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') next.data = stampSite(next.data, options.siteId);
+    if (operation === 'upsert') next.create = stampSite(next.create, options.siteId);
   }
   if ((operation === 'update' || operation === 'updateMany' || operation === 'updateManyAndReturn') && next.data) {
     // Une ligne ne peut jamais changer d'entreprise.

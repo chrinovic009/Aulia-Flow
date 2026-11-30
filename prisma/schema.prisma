@@ -49,6 +49,7 @@ enum Sector {
 enum InvoiceKind {
   SHIPMENT
   SERVICE
+  POS
 }
 
 enum PurchaseStatus {
@@ -87,6 +88,21 @@ model Organization {
   vocabulary   Json             @default("{}")
   country      String           @default("CD")
   city         String?
+  /// Identité légale imprimée sur les documents
+  legalName    String?
+  taxId        String?
+  rccm         String?
+  idNat        String?
+  address      String?
+  phone        String?
+  email        String?
+  /// Logo (image en data URL, 300 Ko max) imprimé sur les documents
+  logo         String?
+  /// TVA : assujettissement et taux standard (RDC : 16 %)
+  vatRegistered Boolean         @default(false)
+  vatRate      Decimal          @default(16) @db.Decimal(5, 2)
+  /// Paramètres de paie (taux CNSS, IPR, INPP, ONEM…), modifiables par l'entreprise
+  payrollSettings Json?
   /// Organisation interne d'AULIA (comptes de la plateforme), exclue des entreprises clientes.
   isPlatform   Boolean          @default(false)
   active       Boolean          @default(true)
@@ -121,6 +137,13 @@ model Organization {
   recordEntries       RecordEntry[]
   recordTypes         RecordType[]
   idempotentRequests  IdempotentRequest[]
+  sites               Site[]
+  customRoles         CustomRole[]
+  journalEntries      JournalEntry[]
+  employees           Employee[]
+  leaveRequests       LeaveRequest[]
+  timeRecords         TimeRecord[]
+  payrollRuns         PayrollRun[]
   shipments           Shipment[]
   suppliers           Supplier[]
   stockMovements      StockMovement[]
@@ -185,6 +208,12 @@ model AppUser {
   dgSlot      String?
   /// Intitulé de poste propre à l'entreprise (ex. « Directeur médical », « Chef de chantier »)
   jobTitle    String?
+  /// Site de rattachement : sans site, l'utilisateur voit toute l'entreprise
+  siteId      String?
+  site        Site?        @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  /// Rôle personnalisé : limite l'accès aux pages choisies par le DG
+  customRoleId String?
+  customRole  CustomRole?  @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
   /// Administrateur de la plateforme AULIA : crée et gère les entreprises clientes.
   isPlatformAdmin Boolean @default(false)
   active      Boolean  @default(true)
@@ -523,6 +552,8 @@ model DepotReceipt {
 }
 
 model Shipment {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
   id              String      @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -572,6 +603,11 @@ model ShipmentItem {
 }
 
 model Invoice {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
+  /// TVA incluse dans le montant dû (subtotal = TTC)
+  taxRate        Decimal  @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal  @default(0) @db.Decimal(20, 2)
   id          String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -594,6 +630,7 @@ model Invoice {
   @@index([customerId, dueAt])
 
   @@index([organizationId])
+  @@index([organizationId, siteId])
 }
 
 /// Ligne d'une facture de services (ou de vente sans bon de sortie).
@@ -612,6 +649,8 @@ model InvoiceLine {
 }
 
 model Payment {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
   id          String      @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -632,9 +671,14 @@ model Payment {
   @@index([receivedAt, mode])
 
   @@index([organizationId])
+  @@index([organizationId, siteId])
 }
 
 model Expense {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
+  /// TVA déductible incluse dans le montant
+  taxAmount      Decimal  @default(0) @db.Decimal(20, 2)
   id          String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -749,6 +793,8 @@ model ConsignmentFlow {
 }
 
 model StockMovement {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
   id            String    @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -771,6 +817,7 @@ model StockMovement {
   @@index([kind, materialId, createdAt])
 
   @@index([organizationId])
+  @@index([organizationId, siteId])
 }
 
 model InventoryCount {
@@ -902,6 +949,8 @@ model Supplier {
 
 /// Bon de commande fournisseur.
 model PurchaseOrder {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
   id             String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -964,6 +1013,8 @@ model RecordType {
 
 /// Fiche d'un registre sur mesure.
 model RecordEntry {
+  /// Site (usine, dépôt, point de vente) où l'opération a eu lieu
+  siteId         String?
   id             String   @id @default(cuid())
   organizationId String @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -992,4 +1043,216 @@ model IdempotentRequest {
 
   @@unique([organizationId, key])
   @@index([createdAt])
+}
+
+enum SiteKind {
+  PRODUCTION
+  WAREHOUSE
+  POINT_OF_SALE
+  OFFICE
+  OTHER
+}
+
+/// Lieu d'activité d'une entreprise : usine, dépôt, point de vente, bureau…
+model Site {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  code           String?
+  kind           SiteKind     @default(OTHER)
+  city           String?
+  address        String?
+  phone          String?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  users          AppUser[]
+  employees      Employee[]
+
+  @@unique([organizationId, name])
+}
+
+/// Rôle défini par le DG : un nom et la liste des pages autorisées, prises dans tous les espaces.
+model CustomRole {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  description    String?
+  pages          String[]
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  users          AppUser[]
+
+  @@unique([organizationId, name])
+}
+
+/// Écriture comptable saisie à la main (opérations diverses, à-nouveaux, inventaire…).
+/// Les ventes, encaissements, dépenses, achats et paies sont comptabilisés automatiquement.
+model JournalEntry {
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  date           DateTime
+  journal        String        @default("OD")
+  label          String
+  reference      String?
+  createdById    String
+  createdAt      DateTime      @default(now())
+  lines          JournalLine[]
+
+  @@index([organizationId, date])
+}
+
+model JournalLine {
+  id          String       @id @default(cuid())
+  entryId     String
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountCode String
+  label       String?
+  debit       Decimal      @default(0) @db.Decimal(20, 2)
+  credit      Decimal      @default(0) @db.Decimal(20, 2)
+
+  @@index([entryId])
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TimeStatus {
+  PRESENT
+  ABSENT
+  LATE
+  LEAVE
+  HOLIDAY
+}
+
+enum PayrollStatus {
+  DRAFT
+  VALIDATED
+  PAID
+}
+
+model Employee {
+  id                    String         @id @default(cuid())
+  organizationId        String         @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization          Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  siteId                String?
+  site                  Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  matricule             String
+  fullName              String
+  jobTitle              String?
+  department            String?
+  hireDate              DateTime
+  contractType          String         @default("CDI")
+  baseSalary            Decimal        @db.Decimal(20, 2)
+  /// Primes et indemnités imposables (mensuel)
+  allowances            Decimal        @default(0) @db.Decimal(20, 2)
+  /// Indemnités non imposables : transport, logement… (mensuel)
+  nonTaxableAllowances  Decimal        @default(0) @db.Decimal(20, 2)
+  dependents            Int            @default(0)
+  cnssNumber            String?
+  phone                 String?
+  paymentMethod         String?
+  annualLeaveDays       Decimal        @default(12) @db.Decimal(5, 1)
+  active                Boolean        @default(true)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  leaveRequests         LeaveRequest[]
+  timeRecords           TimeRecord[]
+  payslips              Payslip[]
+
+  @@unique([organizationId, matricule])
+}
+
+model LeaveRequest {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employeeId     String
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  kind           String       @default("Congé annuel")
+  startDate      DateTime
+  endDate        DateTime
+  days           Decimal      @db.Decimal(5, 1)
+  reason         String?
+  status         LeaveStatus  @default(PENDING)
+  decidedById    String?
+  decidedAt      DateTime?
+  createdById    String
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, status])
+}
+
+/// Présence journalière d'un employé.
+model TimeRecord {
+  id             String       @id @default(cuid())
+  organizationId String       @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employeeId     String
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date           DateTime     @db.Date
+  status         TimeStatus   @default(PRESENT)
+  hours          Decimal?     @db.Decimal(5, 2)
+  note           String?
+  recordedById   String
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, employeeId, date])
+}
+
+model PayrollRun {
+  id             String        @id @default(cuid())
+  organizationId String        @default(dbgenerated("current_setting('app.organization_id'::text, true)"))
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// Période AAAA-MM
+  period         String
+  status         PayrollStatus @default(DRAFT)
+  currency       Currency      @default(CDF)
+  totalGross     Decimal       @default(0) @db.Decimal(20, 2)
+  totalNet       Decimal       @default(0) @db.Decimal(20, 2)
+  totalEmployee  Decimal       @default(0) @db.Decimal(20, 2)
+  totalTax       Decimal       @default(0) @db.Decimal(20, 2)
+  totalEmployer  Decimal       @default(0) @db.Decimal(20, 2)
+  createdById    String
+  validatedById  String?
+  validatedAt    DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  payslips       Payslip[]
+
+  @@unique([organizationId, period])
+}
+
+model Payslip {
+  id              String     @id @default(cuid())
+  runId           String
+  run             PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId      String
+  employee        Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  gross           Decimal    @db.Decimal(20, 2)
+  taxable         Decimal    @db.Decimal(20, 2)
+  cnssEmployee    Decimal    @db.Decimal(20, 2)
+  ipr             Decimal    @db.Decimal(20, 2)
+  otherDeductions Decimal    @default(0) @db.Decimal(20, 2)
+  net             Decimal    @db.Decimal(20, 2)
+  employerCharges Decimal    @db.Decimal(20, 2)
+  details         Json
+
+  @@unique([runId, employeeId])
+}
+
+/// Limitation des tentatives de connexion (par identifiant et par adresse IP).
+model AuthThrottle {
+  key         String    @id
+  failures    Int       @default(0)
+  windowStart DateTime  @default(now())
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
 }

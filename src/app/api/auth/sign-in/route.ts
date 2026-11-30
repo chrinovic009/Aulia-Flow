@@ -8,6 +8,7 @@ import {
   verifyPassword
 } from '@/lib/auth/app-access';
 import { pinHash } from '@/lib/auth/pin';
+import { checkThrottle, clearThrottle, clientIp, recordFailure } from '@/lib/auth/throttle';
 
 const schema = z.object({
   username: z.string().trim().toLowerCase().min(1).max(80),
@@ -20,8 +21,23 @@ export async function POST(request: Request) {
       { error: 'Identifiant ou mot de passe/PIN invalide.' },
       { status: 400 }
     );
+  const { username } = parsed.data;
+  const ip = clientIp(request);
+  // Trop d'échecs récents pour cet identifiant ou cette adresse : on fait patienter.
+  const wait = await checkThrottle(username, ip).catch(() => null);
+  if (wait !== null)
+    return NextResponse.json(
+      { error: `Trop de tentatives. Réessayez dans ${wait} minute${wait > 1 ? 's' : ''}.` },
+      { status: 429, headers: { 'Retry-After': String(wait * 60) } }
+    );
+  const response = await attempt(parsed.data);
+  if (response.status === 401 || response.status === 423) await recordFailure(username, ip).catch(() => undefined);
+  else if (response.ok) await clearThrottle(username).catch(() => undefined);
+  return response;
+}
+
+async function attempt({ username, password }: z.infer<typeof schema>) {
   try {
-    const { username, password } = parsed.data;
     const user = await db.appUser.findUnique({ where: { username }, include: { organization: { select: { active: true } } } });
     if (!user?.active || (!user.organization.active && user.role !== 'AULIA' && !user.isPlatformAdmin))
       return NextResponse.json(

@@ -22,7 +22,10 @@ export const MODULE_KEYS = [
   'marketing',
   'teams',
   'purchasing',
-  'registers'
+  'registers',
+  'accounting',
+  'hr',
+  'pos'
 ] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
@@ -78,6 +81,19 @@ export const MODULES: Record<ModuleKey, { label: string; description: string; re
   registers: {
     label: 'Registres sur mesure',
     description: 'Vos propres fiches et champs : patients, élèves, chambres, biens, contrats, dossiers… pour toute activité.'
+  },
+  accounting: {
+    label: 'Comptabilité OHADA',
+    description: 'Plan SYSCOHADA, journaux, grand livre, balance, bilan, compte de résultat et TVA, alimentés automatiquement.'
+  },
+  hr: {
+    label: 'RH & paie',
+    description: 'Employés, présences, congés, paie (CNSS, IPR, INPP, ONEM) et bulletins.'
+  },
+  pos: {
+    label: 'Caisse & points de vente',
+    description: 'Vente au comptoir rapide, ticket de caisse, plusieurs points de vente, même hors ligne.',
+    requires: ['sales']
   }
 };
 
@@ -204,7 +220,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   MANUFACTURING: {
     label: 'Industrie & transformation',
     description: 'Usines, eau et boissons, agro-alimentaire, plasturgie, cimenterie…',
-    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'marketing', 'teams', 'purchasing', 'registers'],
+    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'marketing', 'teams', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'usine',
       operations: 'Production',
@@ -222,7 +238,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   MINING: {
     label: 'Mines & carrières',
     description: 'Extraction, traitement, concentrés, carrières et sous-traitance minière.',
-    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
+    modules: ['production', 'quality', 'maintenance', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'mine',
       operations: 'Extraction',
@@ -242,7 +258,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   TRADE: {
     label: 'Commerce de détail',
     description: 'Boutiques, supermarchés, quincailleries, pharmacies, points de vente.',
-    modules: ['inventory', 'sales', 'finance', 'marketing', 'teams', 'purchasing', 'registers'],
+    modules: ['inventory', 'sales', 'finance', 'marketing', 'teams', 'purchasing', 'registers', 'accounting', 'hr', 'pos'],
     vocabulary: {
       site: 'magasin',
       depot: 'Magasin',
@@ -254,7 +270,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   DISTRIBUTION: {
     label: 'Distribution & négoce',
     description: 'Grossistes, importateurs, dépôts de boissons, réseaux de distribution.',
-    modules: ['inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams', 'purchasing', 'registers'],
+    modules: ['inventory', 'sales', 'finance', 'logistics', 'consignment', 'marketing', 'teams', 'purchasing', 'registers', 'accounting', 'hr', 'pos'],
     vocabulary: {
       site: 'entrepôt',
       depot: 'Entrepôt',
@@ -264,7 +280,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   AGRICULTURE: {
     label: 'Agriculture & élevage',
     description: 'Exploitations agricoles, élevages, coopératives, transformation primaire.',
-    modules: ['production', 'quality', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
+    modules: ['production', 'quality', 'inventory', 'sales', 'finance', 'logistics', 'teams', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'exploitation',
       operations: 'Récoltes',
@@ -283,7 +299,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   CONSTRUCTION: {
     label: 'BTP & construction',
     description: 'Chantiers, préfabrication, location d’engins.',
-    modules: ['production', 'maintenance', 'inventory', 'finance', 'logistics', 'teams', 'purchasing', 'registers'],
+    modules: ['production', 'maintenance', 'inventory', 'finance', 'logistics', 'teams', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'chantier',
       operations: 'Chantiers',
@@ -302,7 +318,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   SERVICES: {
     label: 'Services',
     description: 'Prestataires, cabinets, transport, hôtellerie, maintenance, sécurité.',
-    modules: ['sales', 'finance', 'teams', 'purchasing', 'registers'],
+    modules: ['sales', 'finance', 'teams', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       product: 'Prestation',
       products: 'Prestations',
@@ -314,7 +330,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   HEALTH: {
     label: 'Santé',
     description: 'Hôpitaux, cliniques, centres de santé, pharmacies, laboratoires.',
-    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers'],
+    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers', 'accounting', 'hr', 'pos'],
     vocabulary: {
       site: 'établissement',
       customer: 'Patient',
@@ -332,7 +348,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   EDUCATION: {
     label: 'Éducation & formation',
     description: 'Écoles, universités, centres de formation.',
-    modules: ['sales', 'finance', 'purchasing', 'teams', 'registers'],
+    modules: ['sales', 'finance', 'purchasing', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'établissement',
       customer: 'Élève',
@@ -348,7 +364,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   HOSPITALITY: {
     label: 'Hôtellerie & restauration',
     description: 'Hôtels, restaurants, traiteurs, lieux d’événements.',
-    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers'],
+    modules: ['inventory', 'sales', 'finance', 'purchasing', 'teams', 'registers', 'accounting', 'hr', 'pos'],
     vocabulary: {
       site: 'établissement',
       customer: 'Client',
@@ -364,7 +380,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   REAL_ESTATE: {
     label: 'Immobilier',
     description: 'Agences, gestion locative, promoteurs.',
-    modules: ['sales', 'finance', 'purchasing', 'registers'],
+    modules: ['sales', 'finance', 'purchasing', 'registers', 'accounting', 'hr'],
     vocabulary: {
       customer: 'Locataire ou acquéreur',
       customers: 'Locataires & acquéreurs',
@@ -377,7 +393,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   TRANSPORT: {
     label: 'Transport & logistique',
     description: 'Transporteurs, messagerie, transitaires, agences de voyage.',
-    modules: ['sales', 'finance', 'maintenance', 'logistics', 'inventory', 'purchasing', 'teams', 'registers'],
+    modules: ['sales', 'finance', 'maintenance', 'logistics', 'inventory', 'purchasing', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'agence',
       product: 'Trajet ou service',
@@ -392,7 +408,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   NGO: {
     label: 'ONG & associations',
     description: 'Associations, fondations, églises, projets de développement.',
-    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers'],
+    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'organisation',
       customer: 'Bénéficiaire ou donateur',
@@ -407,7 +423,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   FINANCIAL_SERVICES: {
     label: 'Services financiers',
     description: 'Microfinance, coopératives d’épargne, assurances, bureaux de change.',
-    modules: ['sales', 'finance', 'teams', 'registers'],
+    modules: ['sales', 'finance', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'agence',
       customer: 'Membre ou client',
@@ -420,7 +436,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   PUBLIC_SECTOR: {
     label: 'Administration & secteur public',
     description: 'Services publics, mairies, régies, entreprises publiques.',
-    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers'],
+    modules: ['finance', 'purchasing', 'inventory', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {
       site: 'service',
       customer: 'Usager',
@@ -434,7 +450,7 @@ export const SECTORS: Record<SectorKey, SectorPreset> = {
   OTHER: {
     label: 'Autre activité',
     description: 'Configuration libre : activez seulement les modules utiles.',
-    modules: ['inventory', 'sales', 'finance', 'teams', 'registers'],
+    modules: ['inventory', 'sales', 'finance', 'teams', 'registers', 'accounting', 'hr'],
     vocabulary: {}
   }
 };

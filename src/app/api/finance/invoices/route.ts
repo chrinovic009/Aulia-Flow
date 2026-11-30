@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authorizeApi } from '@/lib/auth/app-access';
+import { rootDb } from '@/lib/db';
 import { computeLines, documentNumber, linesSchema } from '@/lib/billing/lines';
 
 const ROLES = ['DG', 'FINANCE'] as const;
@@ -15,6 +16,7 @@ const invoiceSchema = z
     description: z.string().trim().max(300).optional(),
     dueAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     lines: linesSchema,
+    applyVat: z.boolean().optional(),
     clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional()
   })
   .refine((value) => value.customerId || value.newCustomer, { message: 'Choisissez un client ou saisissez-en un nouveau.' });
@@ -45,7 +47,12 @@ export async function POST(request: Request) {
     const existing = await db.invoice.findFirst({ where: { id: input.clientId } });
     if (existing) return NextResponse.json({ invoice: existing, replayed: true });
   }
-  const { lines, total } = computeLines(input.lines);
+  const { lines, total: net } = computeLines(input.lines);
+  // TVA ajoutée aux prix hors taxes si l'entreprise y est assujettie.
+  const org = await rootDb.organization.findUnique({ where: { id: organization.id }, select: { vatRegistered: true, vatRate: true } });
+  const taxRate = input.applyVat && org?.vatRegistered ? Number(org.vatRate) : 0;
+  const taxAmount = Math.round(net * taxRate) / 100;
+  const total = Math.round((net + taxAmount) * 100) / 100;
   if (total <= 0) return NextResponse.json({ error: 'Le total de la facture doit être supérieur à zéro.' }, { status: 400 });
 
   const invoice = await db.$transaction(async (tx) => {
@@ -67,6 +74,8 @@ export async function POST(request: Request) {
         description: input.description || null,
         customerId: customerId!,
         subtotal: total,
+        taxRate,
+        taxAmount,
         currency: organization.currency,
         dueAt: input.dueAt ? new Date(`${input.dueAt}T00:00:00`) : null,
         createdById: user.id,

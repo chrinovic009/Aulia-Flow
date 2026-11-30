@@ -15,7 +15,7 @@ import { submitOrQueue } from '@/lib/offline/client';
 export type InvoiceRow = {
   id: string;
   invoiceNo: string;
-  kind: 'SHIPMENT' | 'SERVICE';
+  kind: 'SHIPMENT' | 'SERVICE' | 'POS';
   customer: string;
   description: string;
   issuedAt: string;
@@ -29,7 +29,7 @@ type Line = { description: string; quantity: string; unitPrice: string; productI
 const selectClass = 'border-input bg-background h-9 w-full rounded-md border px-3 text-sm';
 const newLine = (): Line => ({ description: '', quantity: '1', unitPrice: '', productId: '' });
 
-export function InvoiceComposer({ invoices, customers, products, currency }: { invoices: InvoiceRow[]; customers: Choice[]; products: Choice[]; currency: CurrencyKey }) {
+export function InvoiceComposer({ invoices, customers, products, currency, vat = 0 }: { invoices: InvoiceRow[]; customers: Choice[]; products: Choice[]; currency: CurrencyKey; vat?: number }) {
   const router = useRouter();
   const money = (n: number) => formatMoney(n, currency);
   const [open, setOpen] = useState(false);
@@ -42,9 +42,11 @@ export function InvoiceComposer({ invoices, customers, products, currency }: { i
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<'all' | 'due'>('all');
+  const [applyVat, setApplyVat] = useState(vat > 0);
 
   const numeric = lines.map((line) => ({ quantity: Number(line.quantity) || 0, unitPrice: Number(line.unitPrice) || 0 }));
   const preview = computeLines(numeric);
+  const tax = applyVat ? Math.round(preview.total * vat) / 100 : 0;
   const shown = filter === 'due' ? invoices.filter((invoice) => invoice.total > invoice.paid) : invoices;
 
   function reset() {
@@ -71,6 +73,7 @@ export function InvoiceComposer({ invoices, customers, products, currency }: { i
           ...(customerId ? { customerId } : { newCustomer: { name: newCustomer.name, phone: newCustomer.phone || undefined } }),
           description: description || undefined,
           dueAt: dueAt || undefined,
+          applyVat,
           lines: lines.map((line) => ({
             description: line.description,
             quantity: Number(line.quantity),
@@ -133,9 +136,11 @@ export function InvoiceComposer({ invoices, customers, products, currency }: { i
                   return (
                     <tr key={invoice.id} className='border-t'>
                       <td className='px-4 py-2.5 whitespace-nowrap'>
-                        <div className='font-medium'>{invoice.invoiceNo}</div>
+                        <a className='font-medium hover:underline' href={`/print/${invoice.kind === 'POS' ? 'receipt' : 'invoice'}/${invoice.id}`} target='_blank' rel='noopener'>
+                          {invoice.invoiceNo}
+                        </a>
                         <div className='text-muted-foreground text-xs'>
-                          {invoice.kind === 'SERVICE' ? 'Prestation' : 'Vente'} · {new Intl.DateTimeFormat('fr-FR').format(new Date(invoice.issuedAt))}
+                          {invoice.kind === 'SERVICE' ? 'Prestation' : invoice.kind === 'POS' ? 'Caisse' : 'Vente'} · {new Intl.DateTimeFormat('fr-FR').format(new Date(invoice.issuedAt))}
                         </div>
                       </td>
                       <td className='max-w-40 truncate px-4 py-2.5'>{invoice.customer}</td>
@@ -249,9 +254,18 @@ export function InvoiceComposer({ invoices, customers, products, currency }: { i
               </Button>
             </div>
             <div className='af-gold-rule' />
+            {vat > 0 ? (
+              <label className='flex items-center justify-between text-sm'>
+                <span className='flex items-center gap-2'>
+                  <input type='checkbox' className='accent-primary' checked={applyVat} onChange={(e) => setApplyVat(e.target.checked)} />
+                  Ajouter la TVA ({vat} %) aux prix hors taxes
+                </span>
+                <span className='tabular-nums'>{money(tax)}</span>
+              </label>
+            ) : null}
             <div className='flex items-center justify-between text-lg font-semibold'>
-              <span>Total</span>
-              <span className='tabular-nums'>{money(preview.total)}</span>
+              <span>Total{tax ? ' TTC' : ''}</span>
+              <span className='tabular-nums'>{money(preview.total + tax)}</span>
             </div>
             {error ? <p className='text-destructive text-sm'>{error}</p> : null}
           </div>
