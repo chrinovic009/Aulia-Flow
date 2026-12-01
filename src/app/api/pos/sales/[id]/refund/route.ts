@@ -17,7 +17,7 @@ const schema = z.object({
  * en stock. Un ticket ne peut être remboursé qu'une fois.
  */
 export async function POST(request: Request, { params }: RouteContext) {
-  const access = await authorizeApi(['DG', 'FINANCE', 'MARKETING', 'DEPOT'], { action: 'pos.refund', anyModule: ['pos'] });
+  const access = await authorizeApi(['DG', 'FINANCE'], { action: 'pos.refund', anyModule: ['pos'] });
   if ('response' in access) return access.response;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Annulation invalide.' }, { status: 400 });

@@ -6,7 +6,7 @@ export const metadata = { title: 'Bulletin de paie' };
 export const dynamic = 'force-dynamic';
 
 type Props = { params: Promise<{ id: string }> };
-type Details = { baseSalary: number; absenceDays: number; absenceDeduction: number; allowances: number; nonTaxableAllowances: number; contributory: number; cnssEmployer: number; inpp: number; onem: number; dependents: number };
+type Details = { baseSalary: number; absenceDays: number; absenceDeduction: number; overtimeHours?: number; overtimePay?: number; advances?: number; allowances: number; nonTaxableAllowances: number; contributory: number; cnssEmployer: number; inpp: number; onem: number; dependents: number };
 
 export default async function PayslipPrint({ params }: Props) {
   const context = await requireTenant();
@@ -50,11 +50,13 @@ export default async function PayslipPrint({ params }: Props) {
         <tbody>
           {row('Salaire de base', d.baseSalary)}
           {d.absenceDeduction ? row('Retenue pour absence', undefined, d.absenceDeduction) : null}
+          {d.overtimePay ? row(`Heures supplémentaires (${d.overtimeHours ?? 0} h)`, d.overtimePay) : null}
           {d.allowances ? row('Primes et indemnités imposables', d.allowances) : null}
           {d.nonTaxableAllowances ? row('Indemnités non imposables (transport, logement)', d.nonTaxableAllowances) : null}
           {row('Cotisation CNSS (part salariale)', undefined, Number(slip.cnssEmployee))}
           {row('Impôt professionnel sur les rémunérations (IPR)', undefined, Number(slip.ipr))}
-          {Number(slip.otherDeductions) ? row('Autres retenues', undefined, Number(slip.otherDeductions)) : null}
+          {d.advances ? row('Avance sur salaire', undefined, d.advances) : null}
+          {Number(slip.otherDeductions) - (d.advances ?? 0) > 0.005 ? row('Autres retenues', undefined, Number(slip.otherDeductions) - (d.advances ?? 0)) : null}
         </tbody>
       </table>
       <section className='mt-6 ml-auto w-80 space-y-1 tabular-nums'>
