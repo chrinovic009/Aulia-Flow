@@ -1,5 +1,20 @@
 # Déploiement de production
 
+## Mise en ligne sur Vercel (recommandé)
+
+L’application tourne à Cape Town (`cpt1`, fixé dans `vercel.json`). La base PostgreSQL doit être **en Afrique du Sud elle aussi** : chaque page interroge la base plusieurs fois, une base en Europe rendrait chaque clic lent. Supabase ne propose pas de région africaine; utilisez par exemple Aiven (Google Cloud `africa-south1` Johannesburg, ou AWS `af-south-1` Cape Town) et activez son pool de connexions (PgBouncer).
+
+1. **Base de production** : créez la base vide, récupérez son adresse de connexion (avec `?sslmode=require`).
+2. **Migrations** (depuis votre PC, une fois puis à chaque mise à jour du schéma) : remplissez `.env.production` (voir `docs/production.env.example`) puis `npm run db:deploy:production`.
+3. **Compte AULIA** : dans PowerShell, `$env:DATABASE_URL="<adresse de production>"; npm run platform:create-account`, puis fermez le terminal.
+4. **Projet Vercel** : importez le dépôt GitHub `chrinovic009/Aulia-Flow`. Dans *Settings → Environment Variables* (Production), ajoutez `DATABASE_URL` (adresse du pool), `DATABASE_POOL_MAX=5`, `APP_INVITATION_PIN_SECRET`, `NEXT_PUBLIC_APP_URL` (adresse HTTPS définitive), `AULIA_ENVIRONMENT=production` et, si utilisés, `INTELLIGENCE_CRON_SECRET`, `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM`. Vérifiez dans *Settings → Functions* que la région est bien Cape Town.
+5. **Domaine** : *Settings → Domains*, ajoutez par exemple `flow.votre-domaine.com` et créez chez votre registraire l’enregistrement DNS indiqué par Vercel. Le certificat HTTPS est automatique.
+6. Chaque `git push` sur `main` redéploie l’application. Pensez à lancer `npm run db:deploy:production` **avant** de pousser une version qui ajoute une migration.
+
+Installation : sur Windows et Android, ouvrir l’adresse dans Edge/Chrome puis « Installer »; sur iPhone, Safari → Partager → « Sur l’écran d’accueil ».
+
+## Serveur dédié
+
 ## Séparer les données de test
 
 La base locale de développement contient des données de test. **Ne l’exportez pas et ne la réutilisez pas en production.** Créez une nouvelle base PostgreSQL vide, avec un nom et des identifiants propres à la production. Les migrations créent les tables; elles ne nettoient pas les données déjà présentes. Le script de seed est volontairement vide.

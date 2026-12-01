@@ -28,7 +28,7 @@ function createPrismaClient(): PrismaClient {
   if (!connectionString) throw new Error('DATABASE_URL doit être configurée pour accéder à PostgreSQL.');
   const adapter = new PrismaPg({
     connectionString,
-    max: 20,
+    max: Number(process.env.DATABASE_POOL_MAX) || 20,
     connectionTimeoutMillis: 15000,
     idleTimeoutMillis: 30000,
     maxLifetimeSeconds: 300,

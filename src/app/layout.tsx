@@ -51,7 +51,9 @@ export const metadata: Metadata = {
     description:
       'Opérations, ventes, achats, stocks, comptabilité, paie et registres sur mesure pour toute entreprise, même hors ligne.',
     images: ['/shadcn-dashboard.png']
-  }
+  },
+  applicationName: 'Aulia Flow',
+  appleWebApp: { capable: true, title: 'Aulia Flow', statusBarStyle: 'default' }
 };
 
 export const viewport: Viewport = {

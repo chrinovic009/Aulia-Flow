@@ -19,6 +19,7 @@
     "db:migrate": "node node_modules/prisma/build/index.js migrate dev",
     "e2e:sandbox": "node node_modules/prisma/build/index.js generate && node --import tsx scripts/e2e-sandbox.ts",
     "db:deploy": "node node_modules/prisma/build/index.js migrate deploy",
+    "db:deploy:production": "node scripts/db-deploy-production.mjs",
     "db:seed": "node node_modules/prisma/build/index.js db seed",
     "access:assign": "node node_modules/tsx/dist/cli.mjs prisma/assign-role.ts",
     "auth:set-password": "node node_modules/tsx/dist/cli.mjs prisma/set-local-password.ts",
